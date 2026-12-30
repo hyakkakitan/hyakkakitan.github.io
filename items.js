@@ -5,8 +5,8 @@ const ITN={hd:'姿',ds:'弟子',cos:'衣装',acc:'小物',bg:'背景',ban:'盤',
 {const add=(k,L)=>{for(const[id,n,r,d,fr]of L)IT[k][id]={id,k,n,r,d,fr:fr||0};};
 // 主人公は「あなた」1人。姿は2つから選び、着せ替えができるのもあなただけ
 add('hd',[['xm','男性の姿',0,null,1],['xf','女性の姿',0,null,1]]);
-add('cos',[['norm','旅立ちの羽織',0,{},1],['fudan','ふだん着',0,{}],['taisho','大正ロマン',0,{}],['matsuri','夏祭り',0,{}],['tantei','名探偵',1,{}],['wasou','和の礼装',1,{}],['reisou','洋の礼装',1,{}],['ninja','忍び',1,{}],['kaizoku','海賊船長',2,{}],['onmyo','陰陽師',2,{}],['cyber','近未来',2,{}],['kaito','月夜の怪盗',2,{}],['hoshi','星読み',2,{}],['musha','戦国武将',3,{}],['kishi','桜の騎士',3,{}],['yuki','雪の国',3,{}],['natsu','海辺の夏服',1,{}],['jirai','黒うさぎ',2,{}]]);
-for(const[id,n]of[['sakura','桜の継ぎ手'],['aw','百花の主']])IT.cos[id]={id,k:'cos',n,r:3,fr:0,me:1,x:'me',d:{}};
+add('cos',[['norm','旅立ちの羽織',0,{},1],['fudan','ふだん着',0,{}],['taisho','大正ロマン',0,{}],['matsuri','夏祭り',0,{}],['tantei','名探偵',1,{}],['wasou','和の礼装',1,{}],['reisou','洋の礼装',1,{}],['ninja','忍び',1,{}],['kaizoku','海賊船長',2,{}],['onmyo','陰陽師',2,{}],['cyber','近未来',2,{}],['kaito','月夜の怪盗',2,{}],['hoshi','星読み',2,{}],['musha','戦国武将',3,{}],['kishi','桜の騎士',3,{}],['yuki','雪の国',3,{}],['natsu','海辺の夏服',1,{}],['jirai','黒うさぎ',2,{}],['nangoku','南の島',2,{}],['odori','砂漠の踊り手',3,{}]]);
+for(const[id,n]of[['sakura','桜の継ぎ手'],['kage','影の羽織'],['aw','百花の主']])IT.cos[id]={id,k:'cos',n,r:3,fr:0,me:1,x:'me',d:{}};
 IT.wng={};
 add('bg',[['none','無地',0,null,1],['pink','桃色',0,null,1],['sora','空色',0,null,1],['ai','藍ぼかし',0,null,1],['kohaku','琥珀',0,null,1],['wakaba','若葉',0],['yuyake','夕焼け',1],['sakura','桜吹雪',1],['yuki','雪あかり',1],['umi','青海波',2],['yoru','星月夜',2],['kin','金屏風',3],['niji','虹の空',3]]);
 // w 地, l 線, e 縁, c 筋段の字, n 直前の手, s 選んだ駒
@@ -66,7 +66,7 @@ D("erika","白鳥 エリカ","しらとり えりか",2,"c",1,{h:"erika",b:"hiro
 D("shion","シオン","しおん",3,"c",1.6,{h:"shion",b:"shoko"},"どこから来たのかは言わない。「気合い」とは何かを、あなたに聞き続ける。","対局を開始できます。");IT.ds.shion.rv=1;
 IT.ds.akari.fr=1;
 // 鏡の中のあなた（塔の99階だけ）と、旅に出た前の弟子（昔の棋譜の名前のために残す）。一覧には出さない
-for(const[id,n,p]of[['kagami','鏡の中のあなた','c'],["mio","水瀬野 みお",'a'],["dai","轟木 大",'a'],["suzu","結城山 すず",'a'],["souta2","杉村 奏",'a'],["kaito","浜路 海斗",'a'],["shiori","文月 しおり",'a'],["ayame","篠ノ井 あやめ",'a'],["yukine","氷室山 雪音",'a'],["kagari","夜久 かがり",'a'],["luna","星見 るな",'a'],["shizuku","白鷺 しずく",'a']])Object.defineProperty(IT.ds,id,{enumerable:false,value:{id,k:'ds',n,r:id=='kagami'?3:0,fr:0,old:id!='kagami',d:{y:'',p,o:0,l:{h:id=='kagami'?'kagami':'akari',im:id=='kagami'?'kagami':'',b:'hiroma'},b:'',q:''}}});
+for(const[id,n,p]of[['kagami','影のあなた','c'],["mio","水瀬野 みお",'a'],["dai","轟木 大",'a'],["suzu","結城山 すず",'a'],["souta2","杉村 奏",'a'],["kaito","浜路 海斗",'a'],["shiori","文月 しおり",'a'],["ayame","篠ノ井 あやめ",'a'],["yukine","氷室山 雪音",'a'],["kagari","夜久 かがり",'a'],["luna","星見 るな",'a'],["shizuku","白鷺 しずく",'a']])Object.defineProperty(IT.ds,id,{enumerable:false,value:{id,k:'ds',n,r:id=='kagami'?3:0,fr:0,old:id!='kagami',d:{y:'',p,o:0,l:{h:id=='kagami'?'xfsh':'akari',im:'',b:'hiroma'},b:'',q:''}}});
 IT.ds.mirai.fr=IT.ds.mei.fr=1; // 最初から相手に選べる
 }
 // オーラ: 人物の後ろにまとう光（s は光の素材）。tw は「塔の印」の数
