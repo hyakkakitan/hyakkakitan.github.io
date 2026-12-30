@@ -68,12 +68,16 @@ function merits(pos,m,pv,ctx){const u=pos.s,o=[],to=TO(m),f=FR(m),t=pos.piece(m)
  return o.sort((a,b)=>b.w-a.w);}
 /* 手を1つ評価して説明する。
  a:{pos,m,prev,pcap,ply,A0:指す前の読み[{m,sc,pv}],A1:指した後の相手側の読み,F:{thr,nextMate,bestMate}} */
+function plainMv(pos,m,prev,ply){const u=pos.s,to=TO(m),f=FR(m),d=DROP(m),t=pos.piece(m),cap=pos.b[to],p1=pos.play(m),V=x=>x==8?9999:VAL[x];
+ if(ply<16)return true;if(cap&&prev!=null&&TO(prev)==to)return true;if(cap&&T(cap)!=8&&(!p1.attackers(to,u^1).length||VAL[T(cap)]>=VAL[t]))return true;
+ if(!d&&!cap){const at=pos.attackers(f,u^1),df=pos.attackers(f,u);if(at.length&&(!df.length||Math.min(...at.map(s=>V(T(pos.b[s]))))<VAL[t]-60)&&!p1.attackers(to,u^1).length)return true;if(PRO(m)&&[1,5,6].includes(t)&&!p1.attackers(to,u^1).length)return true;}
+ if(typeof L=='undefined'||!L)return false;L.set(pos,[]);return L.legal().length<4;}
 function explain(a){const{pos,m,A0,A1,ply}=a,u=pos.s,F=a.F||{},best=A0[0],b=best.m,p1=pos.play(m),end=!A1.length;
  const sc=end?32000-1:-A1[0].sc,q0=wp(best.sc),q1=m==b?q0:wp(sc),loss=Math.max(0,q0-q1),ph=phase(pos,ply),same=m==b;
  const nullPos=pos.clone();nullPos.s^=1;const mk=(x,s,mn)=>({thr:F.thr,sc:s,mateNext:mn,prev:a.prev,pcap:a.pcap,nullPos,sc0:best.sc,ph});
  const R={m,b,loss,q0,q1,sc,sc0:best.sc,ph,same,tag:null,why:[],better:[],line:[],bline:best.pv,name:mname(pos,m,a.prev),bname:mname(pos,b,a.prev)};
- const gap=A0[1]?q0-wp(A0[1].sc):0,rec=a.prev!=null&&TO(a.prev)==TO(m)&&a.pcap;
- R.label=end?'決め手':same||loss<.015?(same&&gap>=.18&&!rec?'絶好手':same&&gap>=.08&&!rec?'好手':'最善'):cls(loss)||(loss<.03?'次善':'まずまず');
+ const gap=A0[1]?q0-wp(A0[1].sc):0,rec=plainMv(pos,m,a.prev,ply);
+ R.label=end?'決め手':same||loss<.015?(same&&gap>=.18&&!rec?'絶好手':same&&gap>=.1&&!rec?'好手':'最善'):cls(loss)||(loss<.03?'次善':'まずまず');
  if(same&&R.label=='最善'&&A0[1]&&gap<.03)R.label='良い手';if(!same&&R.label=='最善')R.label='良い手';
  const bm=merits(pos,b,best.pv,mk(b,best.sc,F.bestMate));
  if(loss<.05){const w=same?bm:merits(pos,m,[m,...(A1[0]?.pv||[])],mk(m,sc,F.nextMate));R.why=w.slice(0,2).map(x=>x.s);
