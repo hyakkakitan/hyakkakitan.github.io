@@ -1,0 +1,368 @@
+// 棋力道場 engine — GPLv3. Evaluation weights: SuishoPetite (K-P NNUE) by たややん＠水匠, via YaneuraOu.wasm.
+#ifdef __wasm__
+typedef unsigned long size_t;
+#include <wasm_simd128.h>
+#define EX(n) __attribute__((export_name(#n)))
+void*memset(void*d,int c,size_t n){return __builtin_memset(d,c,n);}
+void*memcpy(void*d,const void*s,size_t n){return __builtin_memcpy(d,s,n);}
+typedef v128_t V;
+#define LD(p) wasm_v128_load(p)
+#define ST(p,v) wasm_v128_store(p,v)
+#define ADD16 wasm_i16x8_add
+#define SUB16 wasm_i16x8_sub
+#define ADD32 wasm_i32x4_add
+#define MADD wasm_i32x4_dot_i16x8
+#define CLIP(v) wasm_i16x8_min(wasm_i16x8_max(v,wasm_i16x8_const_splat(0)),wasm_i16x8_const_splat(127))
+#define ZERO wasm_i32x4_const_splat(0)
+static inline int hsum(V v){return wasm_i32x4_extract_lane(v,0)+wasm_i32x4_extract_lane(v,1)+wasm_i32x4_extract_lane(v,2)+wasm_i32x4_extract_lane(v,3);}
+#else
+#include <string.h>
+#include <emmintrin.h>
+#define EX(n)
+typedef __m128i V;
+#define LD(p) _mm_loadu_si128((const V*)(p))
+#define ST(p,v) _mm_storeu_si128((V*)(p),v)
+#define ADD16 _mm_add_epi16
+#define SUB16 _mm_sub_epi16
+#define ADD32 _mm_add_epi32
+#define MADD _mm_madd_epi16
+#define CLIP(v) _mm_min_epi16(_mm_max_epi16(v,_mm_setzero_si128()),_mm_set1_epi16(127))
+#define ZERO _mm_setzero_si128()
+static inline int hsum(V v){int a[4];ST(a,v);return a[0]+a[1]+a[2]+a[3];}
+#endif
+typedef unsigned char u8;typedef unsigned short u16;typedef unsigned u32;typedef unsigned long long u64;typedef short i16;typedef signed char i8;
+enum{NO,P,L,N,S,B,R,G,K,PP,PL,PN,PS,H,D};
+#define W 16
+#define T(p) ((p)&15)
+#define C(p) ((p)>>4)
+#define MATE 32000
+#define INF 32600
+#define MAXPLY 64
+#define MAXGAME 1200
+static i8 nb[81][8];           // U D E W UE UW DE DW (black view)
+static const i8 opd[8]={1,0,3,2,7,6,5,4};
+static u8 stepm[32],slidem[32];
+static i8 kn[2][81][2];        // squares a knight of color c attacks from sq
+static const int val[16]={0,90,315,405,495,855,990,540,15000,540,540,540,540,945,1395,0};
+static const int fbase[16]={0,90,252,414,576,900,1224,738,1548,738,738,738,738,1062,1386,0};
+static const int hbase[8]={0,1,39,49,59,79,85,69};static const int hebase[8]={0,20,44,54,64,82,88,74};
+static u64 zp[32][81],zh[2][8][20],zs;
+static int inited;
+// --- network
+static i16 fb[256] __attribute__((aligned(16))),fw[1710][256] __attribute__((aligned(16)));
+static i16 w1[32][512] __attribute__((aligned(16))),w2[32][32] __attribute__((aligned(16))),w3[32] __attribute__((aligned(16)));
+static int b1[32],b2[32],b3;
+static u8 nnbuf[910000];
+EX(nnptr) u8*nnptr(void){return nnbuf;}
+static int rd32(u8*p){int v;memcpy(&v,p,4);return v;}
+// --- position
+static u8 bd[81];static u8 hand[2][8];static int ksq[2],stm,gply;static u64 key;
+typedef struct{u64 key;u16 mv;u8 cap,chk;i16 rm[2],ad[2];u8 rs[2],as[2];u8 nr,computed;int nullm;}St;
+static St st[MAXGAME+MAXPLY+8];
+static i16 acc[MAXPLY+4][2][256] __attribute__((aligned(16)));static int accbase; // acc for st[accbase+i]
+static inline int fidx(int persp,int pc,int sq){int t=T(pc),own=C(pc)==persp;return fbase[t]+(own?0:81)+(persp?80-sq:sq);}
+static inline int hidx(int persp,int c,int t,int n){return (c==persp?hbase[t]:hebase[t])+n;} // n: 0-based
+static void rowadd(i16*a,int f){for(int i=0;i<256;i+=8)ST(a+i,ADD16(LD(a+i),LD(fw[f]+i)));}
+static void refresh(i16 a[2][256]){for(int p=0;p<2;p++){memcpy(a[p],fb,512);for(int s=0;s<81;s++)if(bd[s])rowadd(a[p],fidx(p,bd[s],s));
+ for(int c=0;c<2;c++)for(int t=1;t<8;t++)for(int n=0;n<hand[c][t];n++)rowadd(a[p],hidx(p,c,t,n));}}
+// dirty encoding: piece code (0..31) sq  | hand: rs=100+n , rm=t+(c<<4)
+static inline int didx(int p,int pc,int s){return s<100?fidx(p,pc,s):hidx(p,C(pc),T(pc),s-100);}
+static int evaluate(void){
+ int i=gply;while(i>accbase&&!st[i].computed&&gply-i<8)i--;
+ if(!st[i].computed||i<accbase){refresh(acc[gply-accbase]);st[gply].computed=1;}
+ else for(;i<gply;i++){St*n=&st[i+1];i16(*o)[256]=acc[i-accbase],(*q)[256]=acc[i+1-accbase];
+  if(n->computed)continue;
+  if(!n->nr)memcpy(q,o,1024);
+  else for(int p=0;p<2;p++){i16*r0=fw[didx(p,n->rm[0],n->rs[0])],*a0=fw[didx(p,n->ad[0],n->as[0])];
+   if(n->nr==1)for(int k=0;k<256;k+=8)ST(q[p]+k,ADD16(SUB16(LD(o[p]+k),LD(r0+k)),LD(a0+k)));
+   else{i16*r1=fw[didx(p,n->rm[1],n->rs[1])],*a1=fw[didx(p,n->ad[1],n->as[1])];
+    for(int k=0;k<256;k+=8)ST(q[p]+k,ADD16(SUB16(ADD16(SUB16(LD(o[p]+k),LD(r0+k)),LD(a0+k)),LD(r1+k)),LD(a1+k)));}}
+  n->computed=1;}
+ i16(*a)[256]=acc[gply-accbase];i16 in[512] __attribute__((aligned(16)));
+ for(int p=0;p<2;p++){i16*s=a[p?!stm:stm];for(int k=0;k<256;k+=8)ST(in+p*256+k,CLIP(LD(s+k)));}
+ i16 h1[32] __attribute__((aligned(16))),h2[32] __attribute__((aligned(16)));
+ for(int j=0;j<32;j++){V s=ZERO,s2=ZERO;for(int k=0;k<512;k+=16){s=ADD32(s,MADD(LD(in+k),LD(w1[j]+k)));s2=ADD32(s2,MADD(LD(in+k+8),LD(w1[j]+k+8)));}
+  int v=(hsum(ADD32(s,s2))+b1[j])>>6;h1[j]=v<0?0:v>127?127:v;}
+ for(int j=0;j<32;j++){V s=ZERO;for(int k=0;k<32;k+=8)s=ADD32(s,MADD(LD(h1+k),LD(w2[j]+k)));int v=(hsum(s)+b2[j])>>6;h2[j]=v<0?0:v>127?127:v;}
+ V s=ZERO;for(int k=0;k<32;k+=8)s=ADD32(s,MADD(LD(h2+k),LD(w3+k)));
+ int v=(hsum(s)+b3)/24;return v>20000?20000:v<-20000?-20000:v;}
+EX(eval) int eval(void){accbase=gply;st[gply].computed=0;return evaluate();}
+static u64 rs=88172645463325252ULL;static u64 rnd(void){rs^=rs<<13;rs^=rs>>7;rs^=rs<<17;return rs;}
+EX(seed) void seed(u32 s){rs=s*2654435761ULL+0x9E3779B97F4A7C15ULL;for(int i=0;i<8;i++)rnd();}
+// --- attacks
+static inline int kfrom(int c,int sq,int i){return kn[!c][sq][i];}
+static int attacked(int sq,int by){
+ for(int d=0;d<8;d++){int s=nb[sq][d];if(s<0)continue;int o=opd[d];if(bd[s]){if(C(bd[s])==by&&((stepm[bd[s]]|slidem[bd[s]])>>o&1))return 1;continue;}
+  while((s=nb[s][d])>=0)if(bd[s]){if(C(bd[s])==by&&(slidem[bd[s]]>>o&1))return 1;break;}}
+ for(int i=0;i<2;i++){int s=kfrom(by,sq,i);if(s>=0&&bd[s]==(N|by<<4))return 1;}return 0;}
+static int attackers(int sq,int by,u8*out){int n=0;
+ for(int d=0;d<8;d++){int s=nb[sq][d],o=opd[d],k=0;while(s>=0){if(bd[s]){if(C(bd[s])==by&&(((k?0:stepm[bd[s]])|slidem[bd[s]])>>o&1))out[n++]=s;break;}k++;s=nb[s][d];}}
+ for(int i=0;i<2;i++){int s=kfrom(by,sq,i);if(s>=0&&bd[s]==(N|by<<4))out[n++]=s;}return n;}
+// --- moves: to | from<<7 | promo<<14 ; drop from = 81+pt-1
+#define TO(m) ((m)&127)
+#define FR(m) ((m)>>7&127)
+#define PR(m) ((m)>>14&1)
+#define DROP(m) (FR(m)>=81)
+#define MK(f,t,p) ((t)|(f)<<7|(p)<<14)
+static inline int rk(int c,int s){int r=s%9;return c?8-r:r;}
+static void hset(int c,int t,int dn){key^=zh[c][t][hand[c][t]];hand[c][t]+=dn;key^=zh[c][t][hand[c][t]];}
+static void mk(int m){St*n=&st[++gply];int us=stm,to=TO(m),fr=FR(m);n->mv=m;n->computed=0;n->cap=0;n->nullm=st[gply-1].nullm+1;
+ if(fr>=81){int t=fr-80,pc=t|us<<4;n->nr=1;n->rm[0]=pc;n->rs[0]=100+hand[us][t]-1;n->ad[0]=pc;n->as[0]=to;hset(us,t,-1);bd[to]=pc;key^=zp[pc][to];}
+ else{int pc=bd[fr],np=PR(m)?pc+8:pc,cp=bd[to];if(PR(m)&&T(pc)>=B)np=T(pc)==B?(H|us<<4):(D|us<<4);
+  n->rm[0]=pc;n->rs[0]=fr;n->ad[0]=np;n->as[0]=to;n->nr=1;key^=zp[pc][fr]^zp[np][to];bd[fr]=0;
+  if(cp){n->cap=cp;int t=T(cp);t=t==H?B:t==D?R:t>K?t-8:t;n->nr=2;n->rm[1]=cp;n->rs[1]=to;n->ad[1]=t|us<<4;n->as[1]=100+hand[us][t];key^=zp[cp][to];hset(us,t,1);}
+  bd[to]=np;if(T(pc)==K)ksq[us]=to;}
+ stm^=1;key^=zs;n->key=key;}
+static void um(void){St*n=&st[gply--];int m=n->mv,to=TO(m),fr=FR(m);stm^=1;int us=stm;
+ if(fr>=81){int t=fr-80;bd[to]=0;hand[us][t]++;}
+ else{int pc=n->rm[0];bd[fr]=pc;bd[to]=n->cap;if(n->cap)hand[us][T(n->ad[1])]--;if(T(pc)==K)ksq[us]=fr;}
+ key=st[gply].key;}
+static void mknull(void){St*n=&st[++gply];n->mv=0;n->computed=0;n->nr=0;n->cap=0;n->nullm=0;stm^=1;key^=zs;n->key=key;n->chk=0;}
+static void umnull(void){gply--;stm^=1;key=st[gply].key;}
+#define INCHK() attacked(ksq[stm],!stm)
+static inline int lastlegal(void){return !attacked(ksq[!stm],stm);} // after mk
+static int cankpromo(int t){return t==P||t==L||t==N||t==S||t==B||t==R;}
+static int anylegal(void);
+// gen: mode 0 all, 1 captures+pawn promotions ; full: include weak non-promotions
+static int gen(int*ml,int mode,int full){int n=0,us=stm,chk=st[gply].chk;
+ int bt[16],nbt=-1;
+ if(chk&&mode==0){u8 a[16];int na=attackers(ksq[us],!us,a);nbt=0;if(na==1){for(int d=0;d<8;d++){int s=nb[ksq[us]][d],k=0;int tmp[8];while(s>=0&&!bd[s]){tmp[k++]=s;s=nb[s][d];}if(s==a[0]){for(int i=0;i<k;i++)bt[nbt++]=tmp[i];}}
+   }}
+ for(int f=0;f<81;f++){int pc=bd[f];if(!pc||C(pc)!=us)continue;int t=T(pc);
+#define PUSH(to) {int to_=(to);int cp=bd[to_];if(!(cp&&C(cp)==us)){int zone=cankpromo(t)&&(rk(us,to_)<3||rk(us,f)<3);\
+   int must=((t==P||t==L)&&rk(us,to_)==0)||(t==N&&rk(us,to_)<2);\
+   if(mode==0||cp||(t==P&&zone)){if(zone)ml[n++]=MK(f,to_,1);if(!must&&(!zone||full||!(t==P||t==B||t==R||(t==L&&rk(us,to_)==1))))ml[n++]=MK(f,to_,0);}}}
+  if(t==N){for(int i=0;i<2;i++)if(kn[us][f][i]>=0)PUSH(kn[us][f][i]);continue;}
+  int sm=stepm[pc],sl=slidem[pc];
+  for(int d=0;d<8;d++){if(sl>>d&1){int s=f;while((s=nb[s][d])>=0){PUSH(s);if(bd[s])break;}}else if(sm>>d&1){int s=nb[f][d];if(s>=0)PUSH(s);}}
+ }
+ if(mode==0&&nbt!=0){int pf[9]={0};if(hand[us][P])for(int s=0;s<81;s++)if(bd[s]==(P|us<<4))pf[s/9]=1;
+  int lim=nbt<0?81:nbt;for(int i=0;i<lim;i++){int s=nbt<0?i:bt[i];if(bd[s])continue;int r=rk(us,s);
+   if(hand[us][P]&&!pf[s/9]&&r>0){int ok=1;if((us?s+1:s-1)==ksq[!us]&&(us?s%9<8:s%9>0)){mk(MK(81,s,0));st[gply].chk=1;ok=anylegal();um();}if(ok)ml[n++]=MK(81,s,0);}
+   if(hand[us][L]&&r>0)ml[n++]=MK(82,s,0);if(hand[us][N]&&r>1)ml[n++]=MK(83,s,0);
+   if(hand[us][S])ml[n++]=MK(84,s,0);if(hand[us][G])ml[n++]=MK(87,s,0);if(hand[us][B])ml[n++]=MK(85,s,0);if(hand[us][R])ml[n++]=MK(86,s,0);}}
+ return n;}
+static int anylegal(void){int ml[700];int n=gen(ml,0,0);for(int i=0;i<n;i++){mk(ml[i]);int ok=lastlegal();um();if(ok)return 1;}return 0;}
+static int out[4096];
+EX(outptr) int*outptr(void){return out;}
+EX(legal) int legal(void){int ml[700];st[gply].chk=INCHK();int n=gen(ml,0,1),k=0;for(int i=0;i<n;i++){mk(ml[i]);if(lastlegal())out[k++]=ml[i];um();}return k;}
+// --- SEE
+static int see(int m){int to=TO(m),us=stm;int gain[32],d=0;u8 sv[81];memcpy(sv,bd,81);
+ int cv(int);int pc;gain[0]=0;if(bd[to])gain[0]=val[T(bd[to])]+val[T(bd[to])==H?B:T(bd[to])==D?R:T(bd[to])>K?T(bd[to])-8:T(bd[to])];
+ #define XV(p) (val[T(p)]+val[T(p)==H?B:T(p)==D?R:T(p)>K?T(p)-8:T(p)])
+ if(DROP(m)){pc=(FR(m)-80)|us<<4;}else{pc=bd[FR(m)];if(PR(m)){int o=val[T(pc)];pc=T(pc)==B?H|us<<4:T(pc)==R?D|us<<4:pc+8;gain[0]+=val[T(pc)]-o;}bd[FR(m)]=0;}
+ bd[to]=pc;int side=!us;
+ while(d<30){u8 a[24];int n=attackers(to,side,a);if(!n)break;int bi=0;for(int i=1;i<n;i++)if(val[T(bd[a[i]])]<val[T(bd[a[bi]])])bi=i;
+  int cur=bd[to];if(T(bd[a[bi]])==K){int s=a[bi],pk=bd[s];bd[s]=0;u8 b[24];int x=attackers(to,!side,b);bd[s]=pk;if(x)break;}
+  d++;gain[d]=(T(cur)==K?30000:XV(cur))-gain[d-1];bd[to]=bd[a[bi]];bd[a[bi]]=0;side^=1;if(T(cur)==K)break;}
+ while(d>0){if(-gain[d]<gain[d-1])gain[d-1]=-gain[d];d--;}
+ memcpy(bd,sv,81);return gain[0];}
+EX(seem) int seem(int m){return see(m);}
+// --- TT
+typedef struct{u32 k;u16 mv;i16 sc,ev;i8 dep;u8 fl;}TE;
+#ifndef TTB
+#define TTB 19
+#endif
+static TE tt[1<<TTB];static u8 age;
+EX(clear) void clear(void){memset(tt,0,sizeof tt);}
+static u64 nodes,maxn;static int stop;
+static int hist[2][32][81],killer[MAXPLY+4][2],cmh[32][81];static int pv[MAXPLY+4][MAXPLY+4],pvl[MAXPLY+4];static int lmr[64][64];
+static int red(int d,int i){return lmr[d>63?63:d][i>63?63:i];}
+static int rep(int ply){ // 0 none,1 draw,2 stm wins(opp perpetual),3 stm loses
+ int e=st[gply].nullm;for(int i=4;i<=e&&i<=gply;i+=2)if(st[gply-i].key==key){int a=1,b=1;for(int j=0;j<i;j+=2){if(!st[gply-j].chk)a=0;if(!st[gply-j-1].chk)b=0;}return a?2:b?3:1;}return 0;}
+static int inferior; 
+static int qs(int al,int be,int ply,int qd){nodes++;if((nodes&255)==0&&nodes>=maxn)stop=1;if(stop)return 0;pvl[ply]=0;
+ int chk=st[gply].chk;int best=-INF;if(ply>=MAXPLY-2)return evaluate();
+ int e=0;if(chk){int r=rep(ply);if(r)return r==1?0:r==2?MATE-ply:-MATE+ply;}
+ if(!chk){best=e=evaluate();if(best>=be)return best;if(best>al)al=best;if(qd<-12)return best;}
+ int ml[700],sc[700],n=gen(ml,chk?0:1,0),lg=0;
+ for(int i=0;i<n;i++){int m=ml[i],c=bd[TO(m)];sc[i]=(c?10*XV(c):0)-(DROP(m)?0:val[T(bd[FR(m)])]/ (c?1:9))+(PR(m)?800:0)+(DROP(m)?-3000:0);}
+ for(int i=0;i<n;i++){int b=i;for(int j=i+1;j<n;j++)if(sc[j]>sc[b])b=j;int m=ml[b];ml[b]=ml[i];sc[b]=sc[i];
+  if(!chk){int c=bd[TO(m)];if(e+(c?XV(c):0)+(PR(m)?450:0)+150<=al){if(e+(c?XV(c):0)+(PR(m)?450:0)+150>best)best=e+(c?XV(c):0)+(PR(m)?450:0)+150;continue;}if(see(m)<0)continue;}
+  mk(m);if(!lastlegal()){um();continue;}lg++;st[gply].chk=INCHK();int v=-qs(-be,-al,ply+1,qd-1);um();if(stop)return 0;
+  if(v>best){best=v;if(v>al){al=v;pv[ply][0]=m;memcpy(pv[ply]+1,pv[ply+1],pvl[ply+1]*4);pvl[ply]=pvl[ply+1]+1;if(v>=be)break;}}}
+ if(chk&&!lg)return -MATE+ply;return best;}
+static int ttv(int v,int ply){return v>MATE-200?v-ply:v<-MATE+200?v+ply:v;}
+static int vtt(int v,int ply){return v>MATE-200?v+ply:v<-MATE+200?v-ply:v;}
+static int search(int al,int be,int dep,int ply,int cut){
+ int chk=st[gply].chk;if(dep<=0)return qs(al,be,ply,0);
+ nodes++;if((nodes&255)==0&&nodes>=maxn)stop=1;if(stop)return 0;pvl[ply]=0;
+ int r=rep(ply);if(r)return r==1?0:r==2?MATE-ply:-MATE+ply;if(ply>=MAXPLY-2)return evaluate();
+ if(al<-MATE+ply)al=-MATE+ply;if(be>MATE-ply-1)be=MATE-ply-1;if(al>=be)return al;
+ int pvn=be-al>1;TE*t=&tt[key&((1<<TTB)-1)];int hit=t->k==(u32)(key>>32)&&t->fl;int tm=hit?t->mv:0;
+ if(hit&&!pvn&&t->dep>=dep){int v=ttv(t->sc,ply),f=t->fl&3;if((f==3)||(f==1&&v>=be)||(f==2&&v<=al))return v;}
+ int ev=0,imp=0;if(!chk){ev=hit?t->ev:evaluate();
+  if(hit){int v=ttv(t->sc,ply),f=t->fl&3;if(v>-20000&&v<20000&&((f&1&&v>ev)||(f&2&&v<ev)))ev=v;}
+  if(!pvn&&dep<=7&&ev-110*dep>=be&&ev<20000)return ev;
+  if(!pvn&&dep<=2&&ev+250*dep<al){int v=qs(al,be,ply,0);if(v<=al||stop)return v;}
+  if(!pvn&&dep>=3&&ev>=be&&st[gply].nullm>0&&be>-20000){int R_=3+dep/4+((ev-be)/250>3?3:(ev-be)/250);mknull();int v=-search(-be,-be+1,dep-R_,ply+1,!cut);umnull();if(stop)return 0;if(v>=be)return v>20000?be:v;}
+ }
+ if(pvn&&!tm&&dep>=4)dep--;
+ int ml[700],sc[700],n=gen(ml,0,0),lg=0,best=-INF,bm=0,oa=al;int us=stm;int pm=st[gply].mv;int cm=gply&&pm?cmh[bd[TO(pm)]][TO(pm)]:0;
+ for(int i=0;i<n;i++){int m=ml[i],to=TO(m),c=bd[to],pc=DROP(m)?((FR(m)-80)|us<<4):bd[FR(m)];
+  if(m==tm)sc[i]=1<<30;else if(c)sc[i]=(1<<24)+10*XV(c)-val[T(pc)]+(PR(m)?500:0);else if(PR(m)&&T(pc)!=S&&T(pc)!=N)sc[i]=(1<<23)+val[T(pc)];
+  else if(m==killer[ply][0])sc[i]=(1<<22)+1;else if(m==killer[ply][1])sc[i]=1<<22;else if(m==cm)sc[i]=(1<<22)-1;else sc[i]=hist[us][pc&15|(DROP(m)?16:0)][to]-(DROP(m)?50:0);}
+ for(int i=0;i<n;i++){int b=i;for(int j=i+1;j<n;j++)if(sc[j]>sc[b])b=j;int m=ml[b],s=sc[b];ml[b]=ml[i];sc[b]=sc[i];ml[i]=m;
+  int c=bd[TO(m)],quiet=!c&&!PR(m);
+  if(s>(1<<23)&&s<(1<<30)&&c&&dep<=12&&lg&&!chk){int sv=see(m);if(sv<0){ // losing capture: postpone
+     if(s<(1<<25)){int pos=i;(void)pos;sc[i]=0;if(dep<=5&&best>-20000&&sv<-120*dep)continue;}}}
+  if(best>-20000&&!pvn&&!chk&&quiet){if(dep<=6&&lg>3+dep*dep*(1+(ev>al)))continue;if(dep<=6&&ev+120+130*dep<=al){continue;}if(dep<=5&&see(m)<-60*dep)continue;}
+  mk(m);if(!lastlegal()){um();continue;}lg++;int gc=st[gply].chk=INCHK();
+  __builtin_prefetch(&tt[key&((1<<TTB)-1)]);
+  int ext=gc&&ply<32?1:0,nd=dep-1+ext,v;if(gc&&ext&&dep>6&&lg>8)nd--;
+  if(lg==1)v=-search(-be,-al,nd,ply+1,pvn?0:!cut);
+  else{int rd=0;if(dep>=3&&lg>2+pvn&&(quiet||s<=0)){rd=red(dep,lg);if(pvn)rd--;if(cut)rd++;if(chk||gc)rd--;if(s>=(1<<22)-1)rd--;rd-=s>4000&&s<(1<<20)?1:0;if(rd<0)rd=0;if(rd>nd-1)rd=nd>1?nd-1:0;}
+   v=-search(-al-1,-al,nd-rd,ply+1,1);if(v>al&&rd&&!stop)v=-search(-al-1,-al,nd,ply+1,!cut);if(v>al&&v<be&&!stop)v=-search(-be,-al,nd,ply+1,0);}
+  um();if(stop)return 0;
+  if(v>best){best=v;if(v>al){bm=m;al=v;pv[ply][0]=m;memcpy(pv[ply]+1,pv[ply+1],pvl[ply+1]*4);pvl[ply]=pvl[ply+1]+1;
+   if(v>=be){if(!c){if(killer[ply][0]!=m){killer[ply][1]=killer[ply][0];killer[ply][0]=m;}if(pm)cmh[bd[TO(pm)]][TO(pm)]=m;int bo=dep*dep*16;if(bo>1600)bo=1600;
+      for(int j=0;j<=i;j++){int q=ml[j];if(bd[TO(q)])continue;int pc=DROP(q)?((FR(q)-80)|16):T(bd[FR(q)]);int*h=&hist[us][pc][TO(q)];int x=j==i?bo:-bo;*h+=x-*h*bo/16384;}}
+    break;}}}}
+ if(!lg)return -MATE+ply;
+ int f=best>=be?1:best>oa?3:2;if(!hit||dep>=t->dep-3||f==3||(t->fl>>2)!=age){t->k=key>>32;t->mv=bm?bm:tm;t->sc=vtt(best,ply);t->ev=chk?0:ev;t->dep=dep;t->fl=f|age<<2;}
+ return best;}
+// --- root
+typedef struct{int m,sc,prev,pl,pv[MAXPLY];}RM;static RM rm[700];static int nrm;
+static int sm[600],nsm;EX(smptr) int*smptr(void){return sm;}
+static void prep(void){accbase=gply;st[gply].computed=0;st[gply].chk=INCHK();age=(age+1)&63;nodes=0;stop=0;memset(killer,0,sizeof killer);for(int a=0;a<2;a++)for(int b=0;b<32;b++)for(int c=0;c<81;c++)hist[a][b][c]/=4;}
+static int rootgen(void){int k=legal();nrm=0;for(int i=0;i<k;i++){int m=out[i],ok=!nsm;for(int j=0;j<nsm;j++)if(sm[j]==m)ok=1;
+  if(ok&&!nsm&&!PR(m)&&!DROP(m)){int t=T(bd[FR(m)]);if((t==P||t==B||t==R)&&(rk(stm,TO(m))<3||rk(stm,FR(m))<3))ok=0;}
+  if(ok){rm[nrm].m=m;rm[nrm].sc=rm[nrm].prev=-INF;rm[nrm].pl=0;nrm++;}}return nrm;}
+static void rsort(int a,int b){for(int i=a+1;i<b;i++){RM x=rm[i];int j=i-1;while(j>=a&&(rm[j].sc<x.sc||(rm[j].sc==x.sc&&rm[j].prev<x.prev))){rm[j+1]=rm[j];j--;}rm[j+1]=x;}}
+static int rootsearch(int al,int be,int dep,int from){int best=-INF;
+ for(int i=from;i<nrm;i++){int m=rm[i].m,v;mk(m);int gc=st[gply].chk=INCHK();int nd=dep-1+gc;
+  if(i==from)v=-search(-be,-al,nd,1,0);else{int rd=dep>=4&&i-from>4&&!gc?red(dep,i-from)-1:0;if(rd<0)rd=0;v=-search(-al-1,-al,nd-rd,1,1);if(v>al&&rd&&!stop)v=-search(-al-1,-al,nd,1,1);if(v>al&&v<be&&!stop)v=-search(-be,-al,nd,1,0);}
+  um();if(stop)return best;
+  if(i==from||v>al){rm[i].sc=v;rm[i].pv[0]=m;memcpy(rm[i].pv+1,pv[1],pvl[1]*4);rm[i].pl=pvl[1]+1;}else rm[i].sc=-INF;
+  if(v>best){best=v;if(v>al)al=v;if(v>=be)break;}}
+ return best;}
+static int donedep;
+// result in out: [n, depth, nodes, (move,score,pvlen,pv...)*n]
+static int emit(int k){int*o=out;*o++=k;*o++=donedep;*o++=(int)nodes;for(int i=0;i<k;i++){*o++=rm[i].m;*o++=rm[i].sc;int l=rm[i].pl>24?24:rm[i].pl;*o++=l;for(int j=0;j<l;j++)*o++=rm[i].pv[j];}return o-out;}
+static RM snap[16];
+EX(go) int go(int maxd,int mxn,int mpv){prep();maxn=mxn>0?mxn:1ULL<<60;donedep=0;if(!rootgen()){out[0]=0;return 0;}if(mpv>nrm)mpv=nrm;if(mpv>16)mpv=16;
+ for(int d=1;d<=maxd&&d<60;d++){for(int i=0;i<nrm;i++)rm[i].prev=rm[i].sc;
+  for(int k=0;k<mpv&&!stop;k++){int al=-INF,be=INF,w=30,p=rm[k].prev;if(d>=5&&p>-20000&&p<20000){al=p-w;be=p+w;}
+   for(;;){int v=rootsearch(al,be,d,k);if(stop)break;rsort(k,nrm);if(v<=al){al-=w;w*=3;if(w>900)al=-INF;}else if(v>=be){be+=w;w*=3;if(w>900)be=INF;}else break;}}
+  if(stop){if(d==1){donedep=1;rsort(0,nrm);for(int k=0;k<mpv;k++)snap[k]=rm[k];}break;}
+  rsort(0,mpv);donedep=d;for(int k=0;k<mpv;k++)snap[k]=rm[k];
+  if(mpv==1&&(rm[0].sc>MATE-100||rm[0].sc<-MATE+100)&&d>=(MATE-(rm[0].sc>0?rm[0].sc:-rm[0].sc)))break;if(nrm==1&&d>=8)break;}
+ for(int k=0;k<mpv;k++)rm[k]=snap[k];return emit(mpv);}
+// all root moves scored at fixed depth (full window) : out [n, m,sc,...]
+EX(scoreall) int scoreall(int dep,int mxn){prep();maxn=1ULL<<60;rootgen();int n0=nrm;
+ for(int d=1;d<=dep;d++){for(int i=0;i<nrm;i++){mk(rm[i].m);st[gply].chk=INCHK();int v=-search(-INF,INF,d-1,1,0);um();rm[i].sc=v;}rsort(0,nrm);if(mxn&&nodes>(u64)mxn)break;}
+ int*o=out;*o++=n0;for(int i=0;i<n0;i++){*o++=rm[i].m;*o++=rm[i].sc;}return n0;}
+// --- mate search (exhaustive, odd plies). returns ply length or 0; line in out
+typedef struct{u32 k;u16 mv;i8 no,yes;}ME;static ME mt[1<<17];static u64 mn,mmax;
+static int mate_and(int d,int ply);
+static int geochk(int pt,int to,int us){int k=ksq[!us];if(pt==N)return kn[us][to][0]==k||kn[us][to][1]==k;int pc=pt|us<<4;for(int d=0;d<8;d++){if(stepm[pc]>>d&1)if(nb[to][d]==k)return 1;if(slidem[pc]>>d&1){int s=to;while((s=nb[s][d])>=0){if(bd[s]){if(s==k)return 1;break;}}}}return 0;}
+// mate_or: plies to mate (odd) or 0. mate_and: plies to mate after this node (even, 0=mated now) or -1.
+static int mate_or(int d,int ply){
+ if(++mn>mmax)return 0;ME*e=&mt[(key^(key>>40))&((1<<17)-1)];if(e->k==(u32)(key>>32)){if(e->yes&&e->yes<=d)return e->yes;if(e->no>=d)return 0;}
+ for(int i=2;i<=ply;i+=2)if(st[gply-i].key==key)return 0;
+ int ml[700],n=gen(ml,0,1),best=0;
+ for(int i=0;i<n;i++){int m=ml[i];if(DROP(m)&&!geochk(FR(m)-80,TO(m),stm))continue;mk(m);if(!lastlegal()||!(st[gply].chk=INCHK())){um();continue;}
+  int r=mate_and(best?best-3:d-1,ply+1);um();if(mn>mmax)return 0;if(r>=0){best=r+1;if(best==1)break;}}
+ e->k=key>>32;e->yes=best;e->no=best?0:d;return best;}
+static int mate_and(int d,int ply){int ml[700],mx=0,n;if(d<0)return -1;n=gen(ml,0,1);
+ for(int i=0;i<n;i++){mk(ml[i]);if(!lastlegal()){um();continue;}if(d<2){um();return -1;}st[gply].chk=INCHK();int r=mate_or(d-1,ply+1);um();if(!r)return -1;if(r+1>mx)mx=r+1;}
+ return mx;}
+EX(mate) int mate(int maxd,int mxn){mn=0;mmax=mxn;st[gply].chk=INCHK();
+ int ml[700];for(int d=1;d<=maxd;d+=2){ // root handled explicitly for the line
+  int n=gen(ml,0,1);int found=0;for(int i=0;i<n&&!found;i++){int m=ml[i];if(DROP(m)&&!geochk(FR(m)-80,TO(m),stm))continue;mk(m);if(!lastlegal()||!(st[gply].chk=INCHK())){um();continue;}int r=mate_and(d-1,1);um();if(mn>mmax)return 0;if(r>=0)found=m;}
+  if(found){int k=0,cnt=0;out[k++]=found;mk(found);st[gply].chk=1;cnt=1;int left=d-1;
+   while(left>0){int n2=gen(ml,0,1),bl=0,bm=0;for(int i=0;i<n2;i++){mk(ml[i]);if(!lastlegal()){um();continue;}st[gply].chk=INCHK();int r=0;for(int q=1;q<=left-1&&!r;q+=2){r=mate_or(q,1)?q:0;}um();
+      int sc=r*100+(DROP(ml[i])?0:50)+(bd[TO(ml[i])]?20:0);if(r&&sc>bl){bl=sc;bm=ml[i];}}
+     if(!bm)break;out[k++]=bm;mk(bm);cnt++;st[gply].chk=INCHK();left--;int len=0,am=0;
+     for(int q=1;q<=left&&!len;q+=2){int n3=gen(ml,0,1);for(int i=0;i<n3;i++){int m=ml[i];if(DROP(m)&&!geochk(FR(m)-80,TO(m),stm))continue;mk(m);if(!lastlegal()||!(st[gply].chk=INCHK())){um();continue;}int r=mate_and(q-1,1);um();if(r>=0){am=m;len=q;break;}}}
+     if(!am)break;out[k++]=am;mk(am);cnt++;st[gply].chk=1;left=len-1;}
+   while(cnt--)um();return k;}}
+ return 0;}
+EX(matenodes) int matenodes(void){return (int)mn;}
+EX(clearmate) void clearmate(void){memset(mt,0,sizeof mt);}
+// passes the turn then looks for a mate: threat detection (詰めろ)
+EX(threatmate) int threatmate(int maxd,int mxn){if(INCHK())return 0;mknull();int r=mate(maxd,mxn);umnull();return r;}
+EX(gonull) int gonull(int d,int n){if(INCHK()){out[0]=0;return 0;}mknull();int r=go(d,n,1);umnull();return r;}
+// --- setup
+EX(init) void init(void){if(!inited){inited=1;
+  static const int df[8]={0,0,-1,1,-1,1,-1,1},dr[8]={-1,1,0,0,-1,-1,1,1};
+  for(int s=0;s<81;s++){int f=s/9,r=s%9;for(int d=0;d<8;d++){int a=f+df[d],b=r+dr[d];nb[s][d]=a<0||a>8||b<0||b>8?-1:a*9+b;}
+   for(int c=0;c<2;c++)for(int i=0;i<2;i++){int a=f+(i?1:-1),b=r+(c?2:-2);kn[c][s][i]=a<0||a>8||b<0||b>8?-1:a*9+b;}}
+  int st_[16]={0},sl[16]={0};st_[P]=1;sl[L]=1;st_[S]=1|16|32|64|128;st_[G]=st_[PP]=st_[PL]=st_[PN]=st_[PS]=1|2|4|8|16|32;st_[K]=255;sl[B]=0xf0;sl[R]=0xf;sl[H]=0xf0;st_[H]=0xf;sl[D]=0xf;st_[D]=0xf0;
+  for(int t=1;t<15;t++){stepm[t]=st_[t];slidem[t]=sl[t];int a=0,b=0;for(int d=0;d<8;d++){if(st_[t]>>d&1)a|=1<<opd[d];if(sl[t]>>d&1)b|=1<<opd[d];}stepm[t|16]=a;slidem[t|16]=b;}
+  for(int i=0;i<32;i++)for(int j=0;j<81;j++)zp[i][j]=rnd();for(int c=0;c<2;c++)for(int t=0;t<8;t++)for(int n=0;n<20;n++)zh[c][t][n]=rnd();zs=rnd();
+  // reductions ~ ln(d)*ln(i)/1.9
+  double ln[64];ln[0]=ln[1]=0;for(int i=2;i<64;i++){double x=i,s=0;int k=0;while(x>1.5){x/=2;k++;}double y=(x-1)/(x+1),z=y;for(int j=1;j<30;j+=2){s+=z/j;z*=y*y;}ln[i]=k*0.69314718+2*s;}
+  for(int d=1;d<64;d++)for(int i=1;i<64;i++)lmr[d][i]=(int)(0.3+ln[d]*ln[i]/1.9);
+  u8*p=nnbuf+12;p+=rd32(nnbuf+8);p+=4;memcpy(fb,p,512);p+=512;memcpy(fw,p,sizeof fw);p+=sizeof fw;p+=4;
+  for(int i=0;i<32;i++,p+=4)b1[i]=rd32(p);for(int i=0;i<32;i++)for(int j=0;j<512;j++)w1[i][j]=(i8)*p++;
+  for(int i=0;i<32;i++,p+=4)b2[i]=rd32(p);for(int i=0;i<32;i++)for(int j=0;j<32;j++)w2[i][j]=(i8)*p++;
+  b3=rd32(p);p+=4;for(int j=0;j<32;j++)w3[j]=(i8)*p++;}
+ clear();clearmate();}
+// board via buffer: 81 bytes pieces, 7 black hand, 7 white hand (P L N S B R G), stm
+static u8 sb[128];EX(sbptr) u8*sbptr(void){return sb;}
+EX(setpos) void setpos(void){memcpy(bd,sb,81);ksq[0]=ksq[1]=0;for(int c=0;c<2;c++)for(int t=1;t<8;t++)hand[c][t]=sb[81+c*7+t-1];stm=sb[95];gply=0;key=stm?zs:0;
+ for(int s=0;s<81;s++)if(bd[s]){key^=zp[bd[s]][s];if(T(bd[s])==K)ksq[C(bd[s])]=s;}for(int c=0;c<2;c++)for(int t=1;t<8;t++)key^=zh[c][t][hand[c][t]];
+ st[0].key=key;st[0].mv=0;st[0].nullm=0;st[0].computed=0;st[0].chk=INCHK();accbase=0;}
+EX(getpos) void getpos(void){memcpy(sb,bd,81);for(int c=0;c<2;c++)for(int t=1;t<8;t++)sb[81+c*7+t-1]=hand[c][t];sb[95]=stm;}
+EX(push) int push(int m){mk(m);if(!lastlegal()){um();return 0;}st[gply].chk=INCHK();accbase=gply;return 1;}
+EX(pop) void pop(void){if(gply)um();}
+EX(incheck) int incheck(void){return st[gply].chk=INCHK();}
+// repetition: count of same position; 4 => sennichite ; +16 if side to move was checking all along, +32 if opponent was
+EX(repcount) int repcount(void){int c=1,far=0;for(int i=2;i<=gply;i+=2)if(st[gply-i].key==key){c++;if(c<=4)far=i;}int a=1,b=1;for(int j=0;j<far;j+=2){if(!st[gply-j].chk)a=0;if(!st[gply-j-1].chk)b=0;}return c|(far&&b?16:0)|(far&&a?32:0);}
+// human-like move choice. depth>0: score all moves shallowly; else MultiPV search by nodes.
+// T: softmax temperature in cp units, blind: % of candidates judged without looking at the reply, cap: max accepted loss
+static double fexp(double x){if(x<-40)return 0;double y=1+x/4096;for(int i=0;i<12;i++)y*=y;return y;}
+EX(pick) int pick(int dep,int mxn,int mpv,int TT,int blind,int cap){int n;static int mv[700],sc[700];
+ if(dep>0){n=scoreall(dep,mxn);for(int i=0;i<n;i++){mv[i]=out[1+2*i];sc[i]=out[2+2*i];}
+  if(blind&&!st[gply].chk)for(int i=0;i<n;i++)if((int)(rnd()%100)<blind&&sc[i]<20000&&sc[i]>-MATE+4){mk(mv[i]);int gc=INCHK();accbase=gply;int v=-evaluate();um();if(!gc){accbase=gply;st[gply].computed=0;if(v>sc[i])sc[i]=v;}}
+  accbase=gply;st[gply].computed=0;}
+ else{go(40,mxn,mpv);n=out[0];int*o=out+3;for(int i=0;i<n;i++){mv[i]=o[0];sc[i]=o[1];o+=3+o[2];}}
+ if(!n){out[0]=0;return 0;}
+ int b=-INF;for(int i=0;i<n;i++)if(sc[i]>b)b=sc[i];
+ double w=0,c[700];for(int i=0;i<n;i++){double l=b-sc[i];c[i]=l>cap?0:TT>0?fexp(-l/TT):(l==0);if(b>20000&&sc[i]<20000)c[i]*=0.3;w+=c[i];}
+ double r=(rnd()%1000000)/1e6*w;int k=0;for(int i=0;i<n;i++){k=i;r-=c[i];if(r<=0&&c[i]>0)break;}
+ out[0]=mv[k];out[1]=sc[k];out[2]=b;return mv[k];}
+// 詰将棋の判定: 手mのあと、受け方が何をしても maxd 手以内に詰むか（詰み=0, 以後の手数, 逃れ=-1, 王手でない=-2）
+EX(mateafter) int mateafter(int m,int maxd,int mxn){st[gply].chk=INCHK();mk(m);if(!lastlegal()){um();return -2;}int r=-2;if((st[gply].chk=INCHK())){mn=0;mmax=mxn;r=-1;for(int d=0;d<=maxd;d+=2){r=mate_and(d,1);if(r>=0||mn>mmax)break;}}um();return r;}
+// 受け方の最善（最長）の応手
+EX(defend) int defend(int maxd,int mxn){int ml[700],n=0,bm=0,bs=-1;st[gply].chk=INCHK();int k=legal();memcpy(ml,out,k*4);mn=0;mmax=mxn;for(int i=0;i<k;i++){int m=ml[i];mk(m);st[gply].chk=INCHK();int r=0;for(int d=1;d<=maxd&&!r;d+=2)r=mate_or(d,1);um();int s=(r?r:99)*100+(bd[TO(m)]?20:0)+(DROP(m)?0:50);if(s>bs){bs=s;bm=m;}}return bm;}
+
+
+/* ===== feat.h ===== */
+// 盤面から、人の指し手の予測に使う特徴を作る。学習(ネイティブ)とアプリ(WASM)で同じ物を使う
+typedef unsigned char u8;typedef signed char s8;
+#define NP 56
+static const s8 DF[8]={0,0,-1,1,-1,1,-1,1},DR[8]={-1,1,0,0,-1,-1,1,1};
+static const u8 STEPB[15]={0,1,0,0,0xf1,0,0,0x3f,255,0x3f,0x3f,0x3f,0x3f,0xf,0xf0},SLB[15]={0,0,1,0,0,0xf0,0xf,0,0,0,0,0,0,0xf0,0xf};
+// b:81マス h:手駒14 u:手番 last,prev:直前の2手の行き先と元(なければ255) out:[NP][81]
+static void feat(const u8*b,const u8*h,int u,int l_to,int l_fr,int p_to,float R,int ply,float*o){for(int i=0;i<NP*81;i++)o[i]=0;
+#define RS(s) (u?80-(s):(s))
+ for(int s=0;s<81;s++){int p=b[s];if(!p)continue;int t=p&15,c=p>>4,me=c==u;o[((me?0:14)+t-1)*81+RS(s)]=1;int f=s/9,r=s%9,g=c?-1:1;int pl=(me?42:45);
+#define AT(a,q) if((a)>=0&&(a)<9&&(q)>=0&&(q)<9){int k=RS((a)*9+(q));if(o[(pl+1)*81+k]){o[(pl+2)*81+k]=1;}else if(o[pl*81+k])o[(pl+1)*81+k]=1;else o[pl*81+k]=1;}
+  if(t==3){AT(f-1,r-2*g)AT(f+1,r-2*g)continue;}
+  for(int d=0;d<8;d++){int df=DF[d]*g,dr=DR[d]*g;if(SLB[t]>>d&1){int a=f+df,q=r+dr;while(a>=0&&a<9&&q>=0&&q<9){AT(a,q)if(b[a*9+q])break;a+=df;q+=dr;}}else if(STEPB[t]>>d&1)AT(f+df,r+dr)}}
+ for(int k=0;k<14;k++){int c=k/7,me=c==u;float v=h[k];v=(k%7==0)?(v>6?1:v/6):(v>2?1:v/2);if(v>0)for(int s=0;s<81;s++)o[(28+(me?0:7)+k%7)*81+s]=v;}
+ if(l_to<81)o[48*81+RS(l_to)]=1;if(l_fr<81)o[49*81+RS(l_fr)]=1;if(p_to<81)o[50*81+RS(p_to)]=1;
+ for(int s=0;s<81;s++){o[51*81+s]=R;o[52*81+s]=ply>120?1:ply/120.f;o[53*81+s]=1;o[54*81+s]=R*R;o[55*81+s]=(s%9)/8.f;}}
+// 手を 81*27 の番号にする。元の向き(10)×成(2)＋打つ駒(7)
+static int lab(int m,int u){int to=m&127,fr=m>>7&127,pr=m>>14&1,t=u?80-to:to;if(fr>80)return t*27+20+fr-81;int f=u?80-fr:fr;int df=f/9-t/9,dr=f%9-t%9,d;if((df==1||df==-1)&&dr==2)d=df>0?8:9;else{int a=(df>0)-(df<0),b=(dr>0)-(dr<0);d=(a+1)*3+b+1;if(d>4)d--;}return t*27+d*2+pr;}
+
+/* ===== hum.c (clang --target=wasm32 -O3 -msimd128 -ffast-math -nostdlib) ===== */
+// 人の指し手の予測。重みは公開棋譜から学習した。盤面を入れると、手ごとの点数(2187通り)を返す
+#include "feat.h"
+#ifdef __wasm__
+#define EX(n) __attribute__((export_name(#n)))
+#else
+#define EX(n)
+#endif
+#define F 48
+#define NB 4
+static u8 in[128];static float X[NP*81],A[121*56],B[121*F],W[56*F*9+F+2*NB*(F*F*9+F)+F*27+27],O[81*27];static float R0;static int ply0;
+EX(inp) u8*inp(void){return in;}EX(wts) float*wts(void){return W;}EX(nw) int nw(void){return sizeof(W)/4;}EX(outp) float*outp(void){return O;}
+static const float* conv(const float*x,int ci,float*o,const float*w){for(int f=0;f<9;f++)for(int r=0;r<9;r++){float*q=o+((f+1)*11+r+1)*F;const float*bi=w+9*ci*F;float t[F];for(int j=0;j<F;j++)t[j]=bi[j];for(int a=0;a<3;a++)for(int b=0;b<3;b++){const float*p=x+((f+a)*11+r+b)*ci;const float*ww=w+(a*3+b)*ci*F;for(int k=0;k<ci;k++){float v=p[k];if(v==0)continue;const float*z=ww+k*F;for(int j=0;j<F;j++)t[j]+=v*z[j];}}for(int j=0;j<F;j++)q[j]=t[j];}return w+9*ci*F+F;}
+EX(run) void run(float R,int ply){feat(in,in+81,in[95],in[96],in[97],in[98],R,ply,X);for(int i=0;i<121*56;i++)A[i]=0;static float a1[121*F],a2[121*F];for(int i=0;i<121*F;i++)a1[i]=a2[i]=B[i]=0;
+ for(int s=0;s<81;s++)for(int c=0;c<NP;c++)A[((s/9+1)*11+s%9+1)*NP+c]=X[c*81+s];const float*w=conv(A,NP,a1,W);for(int i=0;i<121*F;i++)if(a1[i]<0)a1[i]=0;
+ for(int b=0;b<NB;b++){w=conv(a1,F,B,w);for(int i=0;i<121*F;i++)if(B[i]<0)B[i]=0;w=conv(B,F,a2,w);for(int i=0;i<121*F;i++){float v=a1[i]+a2[i];a1[i]=v>0?v:0;}}
+ for(int s=0;s<81;s++){const float*p=a1+((s/9+1)*11+s%9+1)*F;for(int j=0;j<27;j++){float v=w[F*27+j];for(int k=0;k<F;k++)v+=p[k]*w[k*27+j];O[s*27+j]=v;}}}
+EX(label) int label(int m,int u){return lab(m,u);}
