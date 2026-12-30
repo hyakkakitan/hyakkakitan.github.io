@@ -2,7 +2,7 @@
 async function makeEngine(mod,nn){const inst=await WebAssembly.instantiate(mod,{});const e=(inst.instance||inst).exports;const u8=()=>new Uint8Array(e.memory.buffer),O=()=>new Int32Array(e.memory.buffer,e.outptr(),4096);
  if(nn)u8().set(nn,e.nnptr());else{const v=new DataView(e.memory.buffer);v.setInt32(e.nnptr()+8,0,true);}
  e.init();
- const E={e,set(p,mv=[]){const a=e.sbptr(),m=u8();m.set(p.b,a);for(let c=0;c<2;c++)for(let t=1;t<8;t++)m[a+81+c*7+t-1]=p.h[c][t];m[a+95]=p.s;e.setpos();for(const x of mv)e.push(x);},
+ const E={e,set(p,mv=[]){if(mv[0]>=32768){const k=mv[0]&15,b=Uint8Array.from(p.b);for(const i of[[],[0],[10],[64],[64,0],[10,64],[10,64,0,72],[10,64,0,72,9,63],[10,64,0,72,9,63,18,54]][k]||[])b[i]=0;p={b,h:p.h,s:1};mv=mv.slice(1);}const a=e.sbptr(),m=u8();m.set(p.b,a);for(let c=0;c<2;c++)for(let t=1;t<8;t++)m[a+81+c*7+t-1]=p.h[c][t];m[a+95]=p.s;e.setpos();for(const x of mv)e.push(x);},
   legal(){const n=e.legal();return[...O().slice(0,n)];},
   lines(){const o=O(),n=o[0],r=[];let i=3;for(let k=0;k<n;k++){r.push({m:o[i],sc:o[i+1],pv:[...o.slice(i+3,i+3+o[i+2])]});i+=3+o[i+2];}r.depth=o[1];return r;},
   go(n,k=1,d=40){e.go(d,n,k);return E.lines();},

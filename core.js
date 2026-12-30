@@ -13,6 +13,9 @@ const sqn=s=>(fl(s)+1)+KAN[s%9];
 const mark=c=>c?'△':'▲';
 const DF=[0,0,-1,1,-1,1,-1,1],DR=[-1,1,0,0,-1,-1,1,1];
 const STEP={1:1,4:0xf1,7:0x3f,8:255,9:0x3f,10:0x3f,11:0x3f,12:0x3f,13:0xf,14:0xf0},SLIDE={2:1,5:0xf0,6:0xf,13:0xf0,14:0xf};
+// 駒落ちの印（1<<15 | 種類）。落とすのは後手番側（上手）の駒
+const HCS=[['','平手'],['1','香落ち',[0]],['2','角落ち',[10]],['3','飛車落ち',[64]],['4','飛香落ち',[64,0]],['5','二枚落ち',[10,64]],['6','四枚落ち',[10,64,0,72]],['7','六枚落ち',[10,64,0,72,9,63]],['8','八枚落ち',[10,64,0,72,9,63,18,54]]];
+const HCB=1<<15,isHc=m=>m>=HCB,hcN=k=>HCS[+k]?.[1]||'平手',hcCut=(b,m)=>{for(const i of HCS[m&15]?.[2]||[])b[i]=0;};
 class Pos{
  constructor(){this.b=new Uint8Array(81);this.h=[new Uint8Array(8),new Uint8Array(8)];this.s=0;}
  clone(){const p=new Pos();p.b.set(this.b);p.h[0].set(this.h[0]);p.h[1].set(this.h[1]);p.s=this.s;return p;}
@@ -20,8 +23,8 @@ class Pos{
   p.s=s=='w'?1:0;let n=0;if(h&&h!='-')for(const c of h){if(c>='0'&&c<='9'){n=n*10+ +c;continue;}p.h[c>='a'?1:0][LET.indexOf(c.toUpperCase())]=n||1;n=0;}return p;}
  sfen(){let o='';for(let r=0;r<9;r++){let e=0;if(r)o+='/';for(let f=8;f>=0;f--){const p=this.b[f*9+r];if(!p){e++;continue;}if(e)o+=e;e=0;const t=T(p),ch=LET[base(t)];o+=(t>8?'+':'')+(C(p)?ch.toLowerCase():ch);}if(e)o+=e;}
   let h='';for(const c of[0,1])for(const t of[6,5,7,4,3,2,1]){const n=this.h[c][t];if(n)h+=(n>1?n:'')+(c?LET[t].toLowerCase():LET[t]);}return o+(this.s?' w ':' b ')+(h||'-')+' 1';}
- play(m){const p=this.clone(),to=TO(m),f=FR(m),u=this.s;if(f>=81){p.h[u][f-80]--;p.b[to]=(f-80)|u<<4;}else{let pc=p.b[f];if(p.b[to])p.h[u][base(T(p.b[to]))]++;if(PRO(m))pc=prom(T(pc))|u<<4;p.b[to]=pc;p.b[f]=0;}p.s^=1;return p;}
- piece(m){return DROP(m)?FR(m)-80:T(this.b[FR(m)]);}
+ play(m){if(m>=HCB){const p=this.clone();hcCut(p.b,m);p.s=1;return p;}const p=this.clone(),to=TO(m),f=FR(m),u=this.s;if(f>=81){p.h[u][f-80]--;p.b[to]=(f-80)|u<<4;}else{let pc=p.b[f];if(p.b[to])p.h[u][base(T(p.b[to]))]++;if(PRO(m))pc=prom(T(pc))|u<<4;p.b[to]=pc;p.b[f]=0;}p.s^=1;return p;}
+ piece(m){if(m>=HCB)return 8;return DROP(m)?FR(m)-80:T(this.b[FR(m)]);}
  king(c){return this.b.indexOf(8|c<<4);}
  // このマスの駒が利いているマス
  reach(s){const p=this.b[s],t=T(p),c=C(p),o=[];if(!t)return o;const f=fl(s),r=s%9,g=c?-1:1;const add=(a,b)=>{if(a<0||a>8||b<0||b>8)return false;o.push(a*9+b);return !this.b[a*9+b];};
@@ -31,10 +34,10 @@ class Pos{
  check(c=this.s){const k=this.king(c);return k>=0&&this.attackers(k,c^1).length>0;}
  own(c){const v=new Int8Array(9);for(const p of this.b)if(p&&C(p)==c)v[base(T(p))]++;for(let t=1;t<8;t++)v[t]+=this.h[c][t];return v;}
 }
-const usi=m=>{const t=TO(m),f=FR(m),q=s=>(fl(s)+1)+'abcdefghi'[s%9];return f>=81?LET[f-80]+'*'+q(t):q(f)+q(t)+(PRO(m)?'+':'');};
-const unusi=u=>{const q=a=>(+a[0]-1)*9+'abcdefghi'.indexOf(a[1]);return u[1]=='*'?q(u.slice(2))|(80+LET.indexOf(u[0]))<<7:q(u.slice(2))|q(u)<<7|(u[4]=='+'?1<<14:0);};
+const usi=m=>{if(m>=HCB)return'hc'+(m&15);const t=TO(m),f=FR(m),q=s=>(fl(s)+1)+'abcdefghi'[s%9];return f>=81?LET[f-80]+'*'+q(t):q(f)+q(t)+(PRO(m)?'+':'');};
+const unusi=u=>{if(u[0]=='h')return HCB|+u[2];const q=a=>(+a[0]-1)*9+'abcdefghi'.indexOf(a[1]);return u[1]=='*'?q(u.slice(2))|(80+LET.indexOf(u[0]))<<7:q(u.slice(2))|q(u)<<7|(u[4]=='+'?1<<14:0);};
 // 「7六歩」「同銀右」のような表記
-function mname(pos,m,prev,sym=true){const u=pos.s,to=TO(m),f=FR(m),t=pos.piece(m);let s=(sym?mark(u):'')+(prev!=null&&prev>0&&TO(prev)==to?'同':sqn(to))+NAME[t];
+function mname(pos,m,prev,sym=true){if(m>=HCB)return hcN(m&15);if(prev>=HCB)prev=null;const u=pos.s,to=TO(m),f=FR(m),t=pos.piece(m);let s=(sym?mark(u):'')+(prev!=null&&prev>0&&TO(prev)==to?'同':sqn(to))+NAME[t];
  const same=[];for(let i=0;i<81;i++)if(pos.b[i]==(t|u<<4)&&i!=f&&pos.reach(i).includes(to))same.push(i);
  if(f>=81)return s+(same.length?'打':'');
  if(same.length){const g=u?-1:1,dy=i=>{const d=(to%9-i%9)*g;return d<0?'上':d>0?'引':'寄';},x=i=>(fl(i)-fl(to))*g,my=dy(f),big=t==5||t==6||t==13||t==14;
@@ -44,7 +47,7 @@ function mname(pos,m,prev,sym=true){const u=pos.s,to=TO(m),f=FR(m),t=pos.piece(m
 function lineNames(pos,pv,n,prev){const o=[];let p=pos,q=prev;for(const m of pv.slice(0,n)){if(!p.piece(m))break;o.push(mname(p,m,q));p=p.play(m);q=m;}return o;}
 // ---- 棋譜の入出力
 const Z='０１２３４５６７８９';
-function toKif(g,names){let p=Pos.sfen(g.sf||START),pr=null,o=['# 百花棋譚','手合割：平手','先手：'+names[0],'後手：'+names[1],'手数----指手---------消費時間--'];
+function toKif(g,names){let p=Pos.sfen(g.sf||START),pr=null;const hk=isHc(g.mv[0])?g.mv[0]&15:0;if(hk){p=p.play(g.mv[0]);g={...g,mv:g.mv.slice(1)};}const o=['# 百花棋譚','手合割：'+(hk==8?'八枚落ち':hcN(hk)),(hk?'下手：':'先手：')+names[0],(hk?'上手：':'後手：')+names[1],'手数----指手---------消費時間--'];
  g.mv.forEach((m,i)=>{const t=p.piece(m),d=DROP(m);let s=pr!=null&&TO(pr)==TO(m)?'同　':Z[fl(TO(m))+1]+KAN[TO(m)%9];s+=NAME[t]+(PRO(m)?'成':'')+(d?'打':'('+(fl(FR(m))+1)+(FR(m)%9+1)+')');o.push(String(i+1).padStart(4)+' '+s);p=p.play(m);pr=m;});if(g.end)o.push(String(g.mv.length+1).padStart(4)+' '+g.end);return o.join('\n')+'\n';}
 function parseKifu(txt){txt=txt.replace(/\r/g,'');const mv=[];let p=Pos.sfen(START),names=['',''];const n1=txt.match(/(?:先手|下手)：(.*)/),n2=txt.match(/(?:後手|上手)：(.*)/);if(n1)names[0]=n1[1].trim();if(n2)names[1]=n2[1].trim();
  const h=txt.match(/手合割：(.*)/);if(h&&!/平手/.test(h[1]))throw Error('駒落ちの棋譜には対応していません（平手のみ）');
@@ -57,4 +60,4 @@ function parseKifu(txt){txt=txt.replace(/\r/g,'');const mv=[];let p=Pos.sfen(STA
    if(!q[2].startsWith('同'))to=((Z.indexOf(q[2][0])>0?Z.indexOf(q[2][0]):+q[2][0])-1)*9+KAN.indexOf(q[2][1]);
    if(q[5]=='打')add(to|(80+NAME.indexOf(q[3]))<<7);else add(to|((q[6]-1)*9+(q[7]-1))<<7|(q[4]?1<<14:0));}}
  if(mv.length<10)throw Error('指し手を読み取れませんでした。KIF・CSA・USI形式の棋譜を貼り付けてください');return{mv,names};}
-if(typeof module!='undefined')module.exports={NAME,FACE,VAL,START,T,C,TO,FR,PRO,DROP,base,wp,isMate,mateIn,rk,fl,sqn,mark,Pos,usi,unusi,mname,lineNames,toKif,parseKifu};
+if(typeof module!='undefined')module.exports={HCS,HCB,isHc,hcN,NAME,FACE,VAL,START,T,C,TO,FR,PRO,DROP,base,wp,isMate,mateIn,rk,fl,sqn,mark,Pos,usi,unusi,mname,lineNames,toKif,parseKifu};
