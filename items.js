@@ -74,6 +74,6 @@ for(const[id,n,r,s,tw]of[['sakurao','桜のらせん',1,['k0']],['hoshio','星�
 for(const[id,n,d]of[['hane','天使の羽根',{r:'#fff6d8',q:'❋',qc:'#ffe08a'}],['tsuki','月のしずく',{r:'#dfe6ff',q:'☾',qc:'#c8b8ff'}],['hono2','蒼い炎',{r:'#a8ecff',q:'♦',qc:'#3ac0ff'}]])IT.fx[id]={id,k:'fx',n,r:2,fr:0,tw:30,d};
 // 季節の新作: 月が来ると加わり、そのあともずっと残る
 const SEN=(()=>{const t=new Date(),n=t.getFullYear()*12+t.getMonth(),b=2026*12+11,o=[];[["12", "雪結晶の着物", "雪灯り", 0], ["01", "初日の羽織", "初日の出", ["hatsuharu", "初春の舞", 14]], ["02", "梅見の着物", "梅の庭", 0], ["03", "手まりの着物", "ひな祭り", 0], ["04", "花霞の羽織", "花霞", ["hanaikada", "花筏", 15]], ["05", "若武者の羽織", "鯉のぼり", 0], ["06", "紫陽花の着物", "紫陽花の寺", 0], ["07", "星合いの着物", "七夕の夜", ["amanogawa", "天の川", 16]], ["08", "金魚の浴衣", "夏祭り", 0], ["09", "月見の羽織", "中秋の名月", 0], ["10", "紅葉狩りの着物", "紅葉の谷", ["momijimichi", "紅葉の路", 17]], ["11", "菊花の着物", "菊の宴", 0]].forEach(([m,c,g,s],i)=>{const e=[['bg','s'+m,g,1],...(s?[['bgm',s[0],s[1],1,s[2]]]:[])].map(([k,id,n,r,d])=>IT[k][id]={id,k,n,r,d:d??{f:'m'},fr:0,mo:+m});if(b+i>n)for(const x of e)delete IT[x.k][x.id];else if(b+i==n||n>b+11&&t.getMonth()+1==+m)o.push(...e);});return o;})();
-IT.ds.tokin.sec=IT.ds.goro2.sec=1;
+for(const k of['tokin','goro2'])Object.assign(IT.ds[k],{sec:1,r:3});
 const ITL=Object.values(IT).flatMap(o=>Object.values(o)).filter(e=>!e.x&&!e.tw&&!e.sec&&e.k!='hd'),itk=e=>e.k+'.'+e.id;
 if(typeof module!='undefined')module.exports={SEN,IT,ITL,RAR,ITN};
