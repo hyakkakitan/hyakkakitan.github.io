@@ -54,6 +54,26 @@ const smp=(c,k,i)=>{const q=k+'/'+i;if(!SMP[q]){const y=strike(c.sampleRate,k,i+
 const play=(c,k,t,v,r)=>{let i;do i=Math.random()*5|0;while(i==lastV);lastV=i;const s=c.createBufferSource(),g=c.createGain();s.buffer=smp(c,k,i);s.playbackRate.value=r;g.gain.value=v;s.connect(g);g.connect(SG);s.start(t);};
 const drip=(c,t,v,r,o)=>{tone(c,t,560*r,.16,.36*v,o,'sine',1380*r,.003);tone(c,t+.055,930*r,.13,.16*v,o,'sine',1980*r,.003);noise(c,t,.012,3600,1,.05*v,o);};
 SND.koma=(mine=1,cap=0,k=SND.se)=>{if(!SND.on.se)return;const c=SND.wake();if(!c)return;const t=c.currentTime+.004,r=(1+(Math.random()-.5)*.05)*(mine?1:.93),v=mine?1:.80;if(REC&&k<=2){const T=t+(cap?.085:0),z=1+(Math.random()-.5)*.07,w=k==1?.55:1;/* 取るときは、駒どうしが軽く触れる音が先に入る */if(cap)real(c,t,v*.26*w,1.32*z,k==1?3000:9000,900);real(c,T,v*w*(.92+Math.random()*.12),(mine?1:.95)*z*(k==1?.94:1),k==1?3200:0);if(k==2)for(const[f,a,d]of[[1568,.055,.5],[2637,.035,.35],[4186,.015,.2]])tone(c,T+.004,f*z,d,a*v,SG,'sine',0,.004);return;}if(k==3)drip(c,t+(cap?.10:0),v,r,SG);else play(c,KD[k]?k:0,t+(cap?.10:0),v,r);/* 取るときは、相手の駒が触れ合う軽い音が先に入る */if(cap)play(c,k==3||!KD[k]?0:k,t,v*.34,r*1.26);};
+SND.st=n=>{if(!SND.on.fx)return;const c=SND.wake();if(!c)return;const t=c.currentTime+.02,o=EG,R=Math.random;
+ if(n=='bell')[1318,1976,2637].forEach((f,i)=>tone(c,t+i*.05,f,2.2-i*.4,.055,o,'sine',0,.004));
+ else if(n=='wind'){noise(c,t,1.7,420,.8,.16,o);noise(c,t+.4,1.5,760,.9,.10,o);}
+ else if(n=='door'){tone(c,t,82,.9,.22,o,'sawtooth',62,.12);noise(c,t,.9,240,1.4,.16,o);taiko(c,t+.85,.7,o,.8);}
+ else if(n=='step')for(let i=0;i<4;i++)noise(c,t+i*.32,.07,180,1.2,.34-i*.05,o,'lowpass');
+ else if(n=='heart')for(const a of[0,.24,1.05,1.29])tone(c,t+a,62,.22,a%1>.2?.34:.5,o,'sine',40,.006);
+ else if(n=='pop')[587,880].forEach((f,i)=>tone(c,t+i*.07,f,.14,.13,o,'triangle',f*1.2,.004));
+ else if(n=='drum')[0,.3,.6,.75,.9].forEach((a,i)=>taiko(c,t+a,.5+i*.08,o,i%2?1.5:1.1));
+ else if(n=='hanabi'){tone(c,t,300,.7,.05,o,'sine',1500,.05);taiko(c,t+.75,1,o,.6);for(let i=0;i<16;i++)noise(c,t+.95+R()*.9,.04,2500+R()*2500,3,.07,o);}
+ else if(n=='thun'){noise(c,t,.12,1400,.6,.4,o,'lowpass');noise(c,t+.08,1.9,130,.7,.6,o,'lowpass');taiko(c,t+.1,1,o,.45);}
+ else if(n=='water')for(let i=0;i<7;i++)tone(c,t+i*.11+R()*.05,420+R()*500,.16,.08,o,'sine',800+R()*600,.01);
+ else if(n=='paper'){noise(c,t,.16,3200,.8,.14,o);noise(c,t+.2,.24,2400,.8,.11,o);}
+ else if(n=='clash'){for(const a of[0,.35,.62])noise(c,t+a,.10,4200,4,.22,o),tone(c,t+a,1700+R()*500,.35,.05,o,'square');taiko(c,t+.95,.9,o);}
+ else if(n=='clank'){[1250,1890,2630].forEach((f,i)=>tone(c,t+i*.012,f,.5,.07,o,'square'));tone(c,t+.28,980,.3,.05,o,'square');}
+ else if(n=='beep')[988,988,1319].forEach((f,i)=>tone(c,t+i*.12,f,.09,.09,o,'square'));
+ else if(n=='time'){for(let i=0;i<12;i++)tone(c,t+i*.07,2600-i*170,.5,.035,o,'sine');tone(c,t+.85,55,1.6,.4,o,'sine',38,.02);}
+ else if(n=='time2'){for(let i=0;i<16;i++)tone(c,t+i*.05,500+i*170,.8,.032,o,'sine');[62,69,74,78,81,86].forEach((m,i)=>koto(c,t+.8+i*.05,m,.3,o));taiko(c,t+.8,1,o);}
+ else if(n=='tick')tone(c,t,1500,.018,.018,o,'sine');
+ else if(n=='don'){taiko(c,t,1,o);taiko(c,t+.02,.6,o,1.5);}
+ else fxp(c,n,t,EG);};
 SND.fx=n=>{if(!SND.on.fx)return;const c=SND.wake();if(c)fxp(c,n,c.currentTime+.01,EG);};
 // 太鼓: 低い胴の響きに、スマホの小さなスピーカーでも聞こえる高さの皮の音を重ねる
 const taiko=(c,t,v,o,r=1)=>{tone(c,t,128*r,.55,.55*v,o,'sine',62*r);tone(c,t,236*r,.20,.20*v,o,'triangle',150*r);noise(c,t,.035,900,.6,.22*v,o,'lowpass');};
