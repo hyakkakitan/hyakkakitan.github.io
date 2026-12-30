@@ -13,7 +13,7 @@ h1,h2,h3,p{margin:0}button,input,select,textarea{font:inherit;color:inherit}butt
 :focus-visible{outline:3px solid var(--good);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
-</style></head><body>
+</style><script>window.AVER="1fa3ca612d"</script></head><body>
 <style>
 #app{min-height:100%;display:grid;grid-template-rows:auto 1fr;padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 header{background:var(--plum);color:var(--on);display:flex;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 2px max(14px,env(safe-area-inset-left,0px));min-height:42px}
@@ -141,4 +141,9 @@ addEventListener('error',e=>{const t=e.target;if(t&&t.tagName=='SCRIPT'){let k=0
 addEventListener('load',()=>setTimeout(()=>{if(self.__S)try{sessionStorage.removeItem('rl');}catch(x){}},3000));}
 </script>
 <script src="nsig.js"></script><script src="net.js"></script><script src="core.js"></script><script src="explain.js"></script><script src="eng.js"></script><script src="senpo.js"></script><script src="dan.js"></script><script src="radar.js"></script><script src="rate.js"></script><script src="talk.js"></script><script src="style.js"></script><script src="sense.js"></script><script src="learn.js"></script><script src="jis.js"></script><script src="yomi.js"></script><script src="tesu.js"></script><script src="zukan.js"></script><script src="look.js"></script><script src="items.js"></script><script src="voice.js"></script><script src="story.js"></script><script src="voice2.js"></script><script src="awake.js"></script><script src="snd.js"></script><script src="app.js"></script>
-<script>if("serviceWorker"in navigator&&location.protocol=="https:"||location.hostname=="localhost")navigator.serviceWorker?.register("sw.js").catch(()=>{});if(location.search)history.replaceState(null,"",location.pathname);</script></body></html>
+<script>if("serviceWorker"in navigator&&location.protocol=="https:"||location.hostname=="localhost")navigator.serviceWorker?.register("sw.js").catch(()=>{});if(location.search)history.replaceState(null,"",location.pathname);</script><script>// 新しい版が出ていたら切り替える。起動画面では自動で、使っている途中は上のボタンで
+(()=>{let hid=0,bz=0;const go=async v=>{if(bz)return;bz=1;try{sessionStorage.setItem('upd',v);}catch(e){}const n=navigator.serviceWorker;try{const r=await n?.getRegistration();if(r){const w=new Promise(o=>{n.addEventListener('controllerchange',o,{once:true});setTimeout(o,9000);});await r.update();if(r.installing||r.waiting)await w;}}catch(e){}location.reload();};
+const ck=async()=>{let v='';try{const r=await fetch('v.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;v=(await r.text()).trim();}catch(e){return;}if(!v||v==window.AVER||!/^[0-9a-f]{10}$/.test(v))return;let d='';try{d=sessionStorage.getItem('upd');}catch(e){}const t=document.querySelector('#ttl'),st=t&&!t.hidden,cur=typeof D!='undefined'&&D.cur;if(d!=v&&!cur&&(st||hid>6e5)){go(v);return;}
+let b=document.querySelector('#upd');if(!b){b=document.createElement('button');b.id='upd';b.type='button';b.textContent='新しい版に切り替える';b.style.cssText='position:fixed;z-index:60;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);border:0;border-radius:99px;padding:11px 20px;font:700 14px sans-serif;color:#fff;background:#d8405c;box-shadow:0 6px 18px #0006';document.body.append(b);}b.onclick=()=>{b.textContent='切り替えています…';go(v);};};
+let t0=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)t0=Date.now();else{hid=t0?Date.now()-t0:0;ck();}});addEventListener('load',()=>setTimeout(ck,600));setInterval(()=>{if(!document.hidden){hid=0;ck();}},3e5);})();
+</script></body></html>

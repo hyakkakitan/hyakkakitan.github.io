@@ -756,7 +756,6 @@ s:['ここでの方針を、聞かせてください。','私が警戒してい�
 c:['ここは、どのようなお考えでしたか？','私は、こちらを指されるのを恐れておりました。','よい一手でございました。','ここは、私の緩みでございます。'],
 m:['ここ、どう考えてた？','僕なら、こっちが嫌だったな。','いい手だね。思わず笑ったよ。','ここは僕の失敗だ。気づいてた？'],
 kagami:['ここで、わたしは何を考えていた？','もう一人のわたしは、こちらを見ていた。','この手は、わたしも指したかった。','ここは、わたしの弱い所だ。']};
-const KSA=[['攻めたかった','攻める気持ちは大切です。'],['守ったつもり','守りたい気持ちは、合っています。'],['見落としていた','気づけたのが、いちばんの収穫です。']];
 // 要点: 自分の失敗と、自分の好手だけを、手の順に並べる
 function ksPts(g){const c=S.vs??g.me,o=badOf(g,c).filter(b=>b[1]>=.06).slice(0,5).map(b=>({i:b[0],k:'m',l:b[1]})),G=[];for(let i=c;i<g.mv.length;i+=2){const a=g.an[i];if(!a?.[1]||!/好手/.test(qlab(g,i)?.t||''))continue;const w=wp(a[0][1]);if(w<.15)continue;G.push({i,k:'g',l:w-wp(a[1][1])});}G.sort((a,b)=>b.l-a.l);return[...o,...G.slice(0,o.length>3?1:2)].sort((a,b)=>a.i-b.i);}
 const knId=g=>{const k=String(gK(g)||'a');return k.startsWith('ds:')?k.slice(3):k;},knKs=g=>KSN[g.src=='ai'?knId(g):'a']||KSN.a,knFk=g=>gK(g);
