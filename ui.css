@@ -424,6 +424,8 @@ nav button.g b,nav button.j b,nav .g b{background:radial-gradient(circle at 50% 
 @media(prefers-reduced-motion:reduce){#st.qsh .sbg,#st.qsh .yqg,#st.qsh .ycg,#st.cg .ycg,.yqh canvas,.bop canvas{animation:none!important}#st.qfl::before{display:none}}
 #st.fin .yqw,#st.fin .ytl{opacity:0!important;pointer-events:none}
 
+.hm:has(.sp.mine:not([hidden])) .sp:not(.mine){opacity:0;transition:opacity .2s}
+
 :root{--sft:env(safe-area-inset-top,0px);--sfb:env(safe-area-inset-bottom,0px)}
 @property --sft{syntax:"<length>";inherits:true;initial-value:0px}@property --sfb{syntax:"<length>";inherits:true;initial-value:0px}
 .twms{background:light-dark(#eef2ff,#2c376b);border-radius:16px;padding:14px 16px;margin:12px 0}.twms b{font-size:17px}.twms p{margin:4px 0 0;font-size:14px}
