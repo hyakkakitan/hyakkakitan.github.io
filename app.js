@@ -6,8 +6,10 @@ const RANK=[...Array(18).keys()].map(i=>'Lv.'+(i+1));// AIの強さ。人間の�
 const LV=[[1,0,0,420,60,2500],[1,0,0,300,40,2000],[1,0,0,220,25,1600],[1,0,0,160,15,1200],[1,0,0,110,8,900],[1,0,0,70,3,700],[2,0,0,85,3,650],[2,0,0,58,1,550],[2,0,0,47,0,500],[2,0,0,36,0,450],[3,0,0,50,0,400],[0,6000,5,25,0,250],[0,10000,5,20,0,220],[0,24000,5,17,0,190],[0,45000,4,14,0,150],[0,100000,3,10,0,100],[0,250000,2,8,0,60],[0,600000,1,0,0,30]];
 // 各段階の平均損失（勝率の下がり幅）。自己対戦の実測から
 // 人間の段位の目安（dan.js の基準で計算）
-const mets=()=>D.games.filter(g=>g.done&&g.sum&&g.sum.n>=5&&!g.help&&!g.nostat).slice(-20).map(g=>{if(g.sum.top==null&&g.an){let a=0,n=0;for(let i=6;i<g.mv.length;i++){const l=(i&1)==g.me&&g.an[i]&&g.an[i][0];if(!l)continue;const q=wp(l[1]);if(q>.07&&q<.93){n++;if(l[0]==g.mv[i])a++;}}g.sum.top=n?a/n:null;}return{n:g.sum.n,ls:g.sum.ls,top:g.sum.top,test:g.test};}).filter(m=>m.top!=null&&m.ls!=null);
-const danNow=()=>danEst(mets());
+const mets=()=>D.games.filter(g=>g.done&&g.sum&&g.sum.n>=5&&!g.help&&!g.nostat).slice(-20).map(g=>{if(g.sum.top==null&&g.an){let a=0,n=0;for(let i=6;i<g.mv.length;i++){const l=(i&1)==g.me&&g.an[i]&&g.an[i][0];if(!l)continue;const q=wp(l[1]);if(q>.07&&q<.93){n++;if(l[0]==g.mv[i])a++;}}g.sum.top=n?a/n:null;}return{n:g.sum.n,ls:g.sum.ls,top:g.sum.top,test:g.test,kf:g.kf};}).filter(m=>m.top!=null&&m.ls!=null);
+const danNow=()=>danEst(mets(),myRt());
+// 練習相手の強さのもと。レーティング対局のあとに指した練習や塔の勝ち負けも見て、互角になるところへ動かす（点数そのものは変えない）
+const xNow=()=>{const x=D.prof.x,t=x!=null&&myRt();if(!t)return x??3;const k=t.h.at(-1)?.[0]||0,r={R:t.R,rd:Math.max(110,Math.min(200,t.rd))};let n=0;for(const g of D.games.slice(-30))if(g.src=='ai'&&!g.rk&&!g.nostat&&!g.re&&!g.from&&!g.gz&&g.lv!=null&&g.res&&g.t>k){Object.assign(r,rtNext(r,lvR(g.lv),(g.res+1)/2,g.help||g.warn?.5:1));n++;}return n?rLv(r.R):x;};
 // ユーザーのレーティング。初回は、これまでの対局をはじめから計算し直す
 const myRt=()=>{const p=D.prof;if(p.x==null)return null;if(!p.rt){const f=D.games.find(rtUse);p.rt=rtAll(D.games,f?lvR(f.lv):lvR(p.x));if(p.rt.n)p.x=rLv(p.rt.R);}return p.rt;};
 const Rn=x=>'R'+Math.round(x),lvN=x=>`${rank(x)}（${Rn(lvR(x))}）`;
@@ -55,6 +57,7 @@ class Wk{constructor(url,w,n){this.w=new Worker(url);this.q=[];this.busy=null;th
  run(f,a,pr=0){return new Promise(ok=>{const j={f,a,pr,ok};const i=this.q.findIndex(x=>x.pr<pr);if(i<0)this.q.push(j);else this.q.splice(i,0,j);this.next();});}
  next(){if(this.busy||!this.q.length)return;this.busy=this.q.shift();this.w.postMessage({f:this.busy.f,a:this.busy.a});}}
 const FN={
+ lps:(E,p0,mv,c,R)=>{if(typeof H=='undefined'||!H)return null;const o=[];let p=Object.assign(new Pos(),p0);for(let i=0;i<mv.length&&i<200;i++){if(i>=8&&p.s==c){const m=mv.slice(0,i);E.set(p0,m);const L=E.legal(),k=L.indexOf(mv[i]);if(k>=0&&L.length>1)o[i]=[...R.map(r=>Math.log(H.prob(p,L,m,r)[k]+1e-6)),L.length];}p=p.play(mv[i]);}return o;},
  endj:(E,p,k,m)=>{const mate=(mv,d,n)=>{E.set(p,mv);return E.mate(d,n);};E.set(p);if(!E.legal().includes(m))return{ok:0};E.set(p,[m]);
   if(k=='u'){const L=mate([m],9,400000);if(L.length)return{ok:0,line:L};return{ok:!mate([m],13,900000).length?1:0,line:[]};}
   const T=E.threat(9,300000);if(!T.length)return{ok:0,no:1};if(k=='t')return{ok:1,line:T};
@@ -211,7 +214,7 @@ function rkAll(rt){const k=D.prof.rk;if(!k)return;const a=1/k.f.rd**2,b=1/k.l.rd
 const rkLv=m=>rLv(rkRt()?.[m].R??1000);
 ACT.opd=id=>{GZ().ds=id;ACT.hs('pr');};ACT.opc=k=>{GZ().ds='';D.prof.set.chr=k;ACT.hs('pr');};
 ACT.hs=v=>{if(N.lob&&N.lob.st!='watch')ACT.ncan?.();S.pm='ai';S.hs=v;S.res=null;if(v)D.prof.set.gmo=v=='rk'?'r':'p';save('prof',D.prof);S.view='play';enter();draw();scrollTo(0,0);};ACT.gmo=v=>{D.prof.set.gmo=v;save('prof',D.prof);const y=scrollY;draw();scrollTo(0,y);};ACT.rkm=v=>{D.prof.set.rkm=v;save('prof',D.prof);const y=scrollY;draw();scrollTo(0,y);};
-const opLv=()=>clamp((D.prof.x??3)+D.prof.set.off+ease(),0,MAXL);
+const opLv=()=>clamp(xNow()+D.prof.set.off+ease(),0,MAXL);
 const myWp=(g,i)=>{const a=g.an?.[i];return a&&a[0]?wp(a[0][1]):null;};
 // 指す前に確認するか。自分の失敗の直後か、終盤にかけて早指しが続いたときだけ
 // 早指しの持ち時間では出さない。王手を受ける手・取り返す手・いちばん良い手のときも、止めずに指させる
@@ -324,7 +327,7 @@ ACT.start=()=>{S.kw=null;if(N.lob&&N.lob.st!='watch'){ACT.ncan();toast('相手�
 ACT.hc=v=>{D.prof.set.hc=v;save('prof',D.prof);const y=scrollY;draw();scrollTo(0,y);{const b=$('[data-a=hc][aria-pressed=true]'),k=b?.parentElement;if(k)k.scrollLeft=b.offsetLeft-k.offsetLeft-k.clientWidth/2+b.offsetWidth/2;}};
 ACT.side=v=>{D.prof.set.side=v;save('prof',D.prof);draw();};
 ACT.off=v=>{D.prof.set.off=+v;D.prof.set.fix='';save('prof',D.prof);draw();};
-ACT.test=()=>{S.kw=null;if(D.cur){toast('対局中です。先に今の対局を終えてください');return;}if(D.prof.x==null)D.prof.x=8;const me=nextSide();D.prof.set.last=me;save('prof',D.prof);gen++;S.view='play';S.res=null;S.hint=S.warn=null;D.cur={id:uid(),t:now(),src:'ai',me,lv:16,test:1,style:'',mv:[],help:0,warn:0,an:[],seed:Math.random()*1e9|0};save();draw();scrollTo(0,0);aiTurn();};
+ACT.test=()=>{S.kw=null;if(D.cur){toast('対局中です。先に今の対局を終えてください');return;}if(D.prof.x==null)D.prof.x=8;const me=nextSide();D.prof.set.last=me;save('prof',D.prof);gen++;S.view='play';S.res=null;S.hint=S.warn=null;D.cur={id:uid(),t:now(),src:'ai',me,lv:Math.round(xNow()),test:2,style:'',mv:[],help:0,warn:0,an:[],seed:Math.random()*1e9|0};save();draw();scrollTo(0,0);aiTurn();};
 const GUIDE=`<ol class="gd"><li><b>対局する</b><span>あなたの強さに合わせてAIが相手をします。勝敗に合わせて、強さは自動で変わります。</span></li><li><b>感想戦で振り返る</b><span>良い手と悪い手を、なぜそうなのか言葉で説明します。対戦相手の総評も聞けます。</span></li><li><b>稽古で直す</b><span>自分の失敗した局面や、今のレベルに合う問題が出ます。</span></li></ol><p class="sub">数局指すと、「記録」の画面に段位の目安や棋風が出ます。同じ場所にいる友だちと指すときは、「対人戦」の「同じ画面で」を選びます。</p>`;
 const meMood=c=>{const w=c.wr;return S.warn||S.cf?'shock':w==null||c.mv.length<16?'norm':w>.85?'joy':w>.6?'fun':w>.4?(posAt(c.mv).s==c.me?'think':'norm'):w>.15?'sweat':'sad';};
 // 登場人物の名前と、その人らしいせりふ
@@ -520,7 +523,7 @@ const comp=A=>A.map(l=>[l.m,l.sc,l.pv.slice(0,11)]),unc=A=>(A||[]).map(([m,sc,pv
 let act=0;
 async function pump(){if(act||!W.length)return;act=1;try{for(;;){const c=D.cur;let g=null,i=-1;
   if(c){for(let k=0;k<=c.mv.length;k++)if(!c.an[k]){i=k;break;}if(i>=0)g=c;}
-  if(!g){g=S.g&&!S.g.done?S.g:[...D.games].reverse().find(x=>!x.done&&x.an);if(!g)break;i=-1;for(let k=0;k<=g.mv.length;k++)if(!g.an[k]){i=k;break;}}
+  if(!g){g=S.g&&!S.g.done?S.g:[...D.games].reverse().find(x=>!x.done&&x.an);if(!g){const z=Wk.h&&D.games.slice(-40).reverse().find(x=>x.done&&krOk(x));if(z){await krDo(z);save('g'+z.id,z);continue;}break;}i=-1;for(let k=0;k<=g.mv.length;k++)if(!g.an[k]){i=k;break;}}
   if(i<0){await summarize(g);continue;}
   const two=!D.cur,i2=two?[...Array(g.mv.length+1).keys()].find(k=>k>i&&!g.an[k]):undefined;const mv=g.mv,job=(w,k)=>w.run('an',[P0,mv.slice(0,k),110000,2]).then(A=>{if(g.mv.length>=k&&mv.slice(0,k).every((m,j)=>g.mv[j]==m))g.an[k]=comp(A);});
   await Promise.all([job(W[1],i),i2!=null&&job(W[0],i2)]);if(g===D.cur){const n=g.mv.length;if(g.an[n]&&g.an[n][0]){const q=wp(g.an[n][0][1]);g.wr=posAt(g.mv).s==g.me?q:1-q;if(S.view=='play'&&!g.gdm&&n>24&&g.wr>.8&&!g.test&&!isP(g)){g.gdm=1;meSay(ownLine('good'));}if(D.prof.set.ev&&S.view=='play'){const e=$('#s0 b small');if(e)e.textContent=`勝率 約${pct(g.wr)}%`;}}}
@@ -534,10 +537,13 @@ function sideSum(g,c){const ph=[[0,0],[0,0],[0,0]],bad=[];let good=0,tp=0,tn=0;
   for(const[k,v]of g.gd||[])if(k==i&&c==g.me)l=Math.max(l,v);
   const q0=wp(a[0][1]);if(i>=Math.max(6,g.from||0)&&q0>.07&&q0<.93){const k=phase(posAt(g.mv,i),i);ph[k][0]+=l;ph[k][1]++;tn++;if(a[0][0]==g.mv[i])tp++;}}
  bad.sort((a,b)=>b[1]-a[1]);const n=tn;return{ph,ls:n?ph.reduce((s,x)=>s+x[0],0)/n:null,n,top:n?tp/n:null,good,bad:bad.slice(0,12)};}
+// 棋力の見積もりに使う記録(kf)を作る。残っている解析から作れるので、前の対局の分も空いた時間に作る
+const krOk=g=>g&&!g.kf&&g.kf!==0&&!g.nostat&&!g.help&&g.me!=null&&g.mv?.length>=16&&g.an?.length>=g.mv.length;
+async function krDo(g){if(!krOk(g)||!Wk.h)return;let k=0;try{const P=await W[1].run('lps',[P0,g.mv,g.me,KRL],2);if(P){const r=krRows(g.mv,i=>g.an[i],i=>P[i],g.me,g.from||0);k=r.length>=6?krSum(r):0;}}catch(e){}g.kf=k;}
 async function summarize(g){ // 怪しい手だけ深く読み直してから集計する
  const both=g.src=='pvp',ps=[];for(let i=g.from||0;i<g.mv.length;i++)if((both||(i&1)==g.me)&&lossAt(g,i)>=.045)ps.push(i);
  for(const i of ps){if(D.cur&&D.cur.an.filter(Boolean).length<=D.cur.mv.length)return pauseSum();await factsAt(g,i);if(S.g===g&&S.view=='review')prog('大事な局面を深く読んでいます');}
- g.x={};g.sum=sideSum(g,g.me);if(both){g.ss=[];g.ss[g.me]=g.sum;g.ss[g.me^1]=sideSum(g,g.me^1);}g.done=1;
+ await krDo(g);g.x={};g.sum=sideSum(g,g.me);if(both){g.ss=[];g.ss[g.me]=g.sum;g.ss[g.me^1]=sideSum(g,g.me^1);}g.done=1;
  const p=D.prof,{n,ls,bad}=g.sum,first=!g.old,st=!g.nostat;g.old=1;
  if(st){if(first){const tg={};for(const[,l,t]of bad)tg[t]=(tg[t]||0)+l;for(const k in tg)p.tags[k]=+(((p.tags[k]||0)*.93)+tg[k]).toFixed(3);}
   if(n>=12&&ls!=null){const v=lossLv(ls);g.sum.x=+v.toFixed(2);}
@@ -1402,7 +1408,7 @@ const shT=t=>{if(!t.includes('{K'))return t;const m=shMem();return t.replaceAll(
 function shSet(){const m=shMem(),c=myStyle()?.near?.[0]?.[0]||'c',R={};for(const[k,n]of m.bk)R[k]=n;IT.ds.kagami.d.p=c;REP.kagami=Object.keys(R).length?{i:R,f:{...R},st:1}:REP[c];const fu=m.bk.reduce((a,[k,n])=>a+(RFU.has(k)?n:-n),0);PTY.kagami=m.bk.length?fu>0?'r':'i':PTY[c];KFU.kagami={...KFU[c],n:'あなたと同じ棋風'};}
 // 強さの見つもり: 指し手の正確さ（解析）を出発点に、相手の強さと勝ち負けで直す。前後とも、その期間の対局だけを使う
 const grUse=g=>g.src=='ai'&&!g.nostat&&!g.re&&!g.from&&!g.test&&g.lv!=null&&g.mv?.length>=20;
-function grEst(A){const S0=A.filter(g=>g.done&&g.sum?.n>=5&&g.sum.ls!=null),M=S0.filter(g=>g.sum.top!=null).map(g=>({n:g.sum.n,ls:g.sum.ls,top:g.sum.top})),e=danEst(M),r=rtNew(e?e.R:lvR(A.reduce((s,g)=>s+g.lv,0)/A.length),e?Math.min(500,e.se):400);for(const g of[...A].sort((a,b)=>a.t-b.t))Object.assign(r,rtNext(r,lvR(g.lv),(g.res+1)/2,g.help||g.warn?.5:1));const ph=[[0,0],[0,0],[0,0]];let bad=0;for(const g of S0){g.sum.ph.forEach((a,i)=>{ph[i][0]+=a[0];ph[i][1]+=a[1];});bad+=(g.sum.bad||[]).filter(b=>b[1]>=.1).length;}return{R:Math.round(r.R),rd:Math.round(r.rd),n:A.length,ph:ph.map(a=>a[1]>=12?+(a[0]/a[1]).toFixed(4):null),bad:S0.length?+(bad/S0.length).toFixed(2):null,ok:S0.length};}
+function grEst(A){const S0=A.filter(g=>g.done&&g.sum?.n>=5&&g.sum.ls!=null),M=S0.filter(g=>g.sum.top!=null).map(g=>({n:g.sum.n,ls:g.sum.ls,top:g.sum.top,kf:g.kf})),e=danEst(M),r=rtNew(e?e.R:lvR(A.reduce((s,g)=>s+g.lv,0)/A.length),e?Math.min(500,e.se):400);for(const g of[...A].sort((a,b)=>a.t-b.t))Object.assign(r,rtNext(r,lvR(g.lv),(g.res+1)/2,g.help||g.warn?.5:1));const ph=[[0,0],[0,0],[0,0]];let bad=0;for(const g of S0){g.sum.ph.forEach((a,i)=>{ph[i][0]+=a[0];ph[i][1]+=a[1];});bad+=(g.sum.bad||[]).filter(b=>b[1]>=.1).length;}return{R:Math.round(r.R),rd:Math.round(r.rd),n:A.length,ph:ph.map(a=>a[1]>=12?+(a[0]/a[1]).toFixed(4):null),bad:S0.length?+(bad/S0.length).toFixed(2):null,ok:S0.length};}
 function grow(){const w=twG(),T=D.games.filter(g=>g.tw),a=T.find(g=>g.tw==1)||T[0];if(!a||!w.ms&&w.f<2)return null;let ch=0;if(!w.t0){w.t0=a.t;ch=1;}if(!w.tc){const z=T.find(g=>g.tw==TWN&&g.res>0);if(z){w.tc=z.t;ch=1;}}
  const U=D.games.filter(g=>grUse(g)&&g.t>=w.t0).sort((x,y)=>x.t-y.t),V=w.tc?U.filter(g=>g.t<=w.tc):U,k=w.g0?10:Math.min(10,V.length<6?V.length:V.length>>1);
  let s0=w.g0;if(!s0&&U.length){const A=U.slice(0,k);s0=grEst(A);if(V.length>=20&&s0.ok==A.length){w.g0=s0;ch=1;}}
@@ -1580,12 +1586,12 @@ function danTable(dn){const row=(d,i)=>`<tr${dn&&dn.i==i?' class="on"':''}><td><
 <p class="sub"><b>平均損失</b>：1手ごとに勝率をどれだけ下げたか。<b>一致率</b>：エンジンの最善手と同じ手を指した割合。<b>大きな損</b>：勝率を10%以上下げた手の数。<b>互角の手数</b>：強いAI相手に、勝率が7〜93%の間で指せた自分の手数。${dn&&dn.B?'あなたの数字は、相手の強さの違いを補正しています。':''}</p>
 ${DAN.map((d,i)=>`<div class="dd${dn&&dn.i==i?' on':''}"><b>${d.t}</b><p>${d.d}</p></div>`).join('')}
 <p class="sub">実測の出典：<a href="https://github.com/Tama4649/18gou_kifu">人造棋士18号の公開棋譜</a>（将棋倶楽部24、R50〜2999の898人を1局ずつ解析）。点数との相関は、平均損失で−0.94でした。ウォーズの段位への換算は<a href="https://shogi-joutatsu.com/archives/1678">対応表1</a>、<a href="https://shogitaikai.com/articles/shogi-ranks">対応表2</a>などをもとにした目安で、公式のものではありません。説明文は、実測した失敗の種類と一般的な目安をまとめたものです。</p></details>`;}
-function featSec(dn){const P=dn&&profile(D.games.filter(g=>!g.nostat));if(!P)return'';const j=Math.min(9,dn.i+1),nx=DAN[j],top=dn.i==9,gl=goals(P,nx.R),need=gl.filter(g=>g.gap>.1).slice(0,3),good=[...gl].reverse().filter(g=>g.gap<-.1).slice(0,2),m=mets();const tg=Object.entries(P.tags).sort((a,b)=>b[1]-a[1])[0];const ls=dn.A||dn.B;
+function featSec(dn){const P=dn&&profile(D.games.filter(g=>!g.nostat));if(!P)return'';krPhase(D.games.filter(g=>!g.nostat),dn.R).forEach((k,i)=>{const a=P.ax[i];if(k){a.v=Math.max(.001,axRef(a.x,k.R));a.sc=axScore(a.x,a.v);a.ok=true;}});const j=Math.min(9,dn.i+1),nx=DAN[j],top=dn.i==9,gl=goals(P,nx.R),need=gl.filter(g=>g.gap>.1).slice(0,3),good=[...gl].reverse().filter(g=>g.gap<-.1).slice(0,2),m=mets();const tg=Object.entries(P.tags).sort((a,b)=>b[1]-a[1])[0];const ls=dn.A||dn.B;
  return`<section><h2>あなたの特徴</h2>${radarSvg(P,nx.R,'あなた',nx.t+'の平均')}<p>${good.length?`<b style="color:var(--good)">強み</b>は${good.map(g=>g.a.x.t).join('と')}で、${nx.t}の平均を上回っています。`:''}${need.length?`<b style="color:var(--bad)">弱み</b>は${need.slice(0,2).map(g=>g.a.x.t).join('と')}です。`:''}</p>${note('グラフの見方',`<p class="sub">50が、測定した人間全体（将棋倶楽部24のR50〜2999）の真ん中です。${P.k}局から計算し、相手の強さによる偏りを補正しています。手数の少ない項目は真ん中に寄せています。${P.ax.some(a=>!a.ok)?'白い点は、まだ手数が足りない項目です。':''}</p>`)}</section>
 <section><h2>${top?'さらに上を目指すために':nx.t+'になるために必要なこと'}</h2><p>${top?'':`点数の目安は、今のR${Math.round(dn.R/50)*50}からR${nx.lo}へ。`}${ls.ls>nx.ls+.0005?`1手の平均損失を<b>${(ls.ls*100).toFixed(1)}%から${(nx.ls*100).toFixed(1)}%</b>へ下げるのが目標です。`:'下の項目を上から順に直すのが近道です。'}</p>
 ${need.length?need.map((g,i)=>{const h=HOW[g.a.x.k];return`<div class="les"><h3>${i+1}. ${g.a.x.t}</h3><p>${h.w}</p><p><b>${g.a.x.u}：今 ${g.a.x.f(g.a.v)} → 目標 ${g.a.x.f(g.ref)}</b></p><ul style="margin:6px 0 10px;padding-left:1.3em">${h.d.map(x=>`<li>${x}</li>`).join('')}</ul>${btn(h.b[0],h.b[2],i?'wide':'p wide',h.b[1])}</div>`;}).join(''):`<p>どの項目も${nx.t}の平均に届いています。対局数を増やして、この内容を安定して出せるかを確かめましょう。</p>`}
 ${tg?`<p class="sub">直近の対局で勝率をいちばん失った原因は「${LESSON[tg[0]]?.[0]||''}」です。${LESSON[tg[0]]?.[1]||''}</p>`:''}</section>`;}
-function phaseRows(ph,dn){const C=[[.0145,.0100],[.0299,.0199],[.0339,.0315]],R=dn?dn.R:1500,f=clamp((R-300)/2150,-.2,1.2);return['序盤','中盤','終盤'].map((t,i)=>{if(ph[i][1]<15)return`<div class="lv"><span>${t}</span><span class="sub">測定前</span><b></b></div>`;const v=ph[i][0]/ph[i][1]/[1.27,1.17,1.24][i],e=C[i][0]+(C[i][1]-C[i][0])*f,q=v/e;return`<div class="lv"><span>${t}</span><span class="sub">平均損失 ${(v*100).toFixed(1)}%（同じ段位の目安 ${(e*100).toFixed(1)}%）</span><b style="color:var(--${q<.8?'good':q>1.25?'bad':'ink'})">${q<.8?'得意':q>1.25?'課題':'平均的'}</b></div>`;}).join('');}
+function phaseRows(ph,dn){const K=dn?krPhase(D.games.filter(g=>!g.nostat),dn.R):[];return['序盤','中盤','終盤'].map((t,i)=>{const k=K[i];if(!k)return`<div class="lv"><span>${t}</span><span class="sub">測定前</span><b></b></div>`;const g=k.d>90,b=k.d<-90;return`<div class="lv"><span>${t}</span><div class="bar"><i style="width:${pct(clamp(k.R/3000,.03,1))}%${g?';background:var(--good)':b?';background:var(--bad)':''}"></i></div><b>${danT(k.R)}<small style="display:block;font-weight:400;font-size:12px">${g?'得意':b?'課題':'総合なみ'}</small></b></div>`;}).join('');}
 // ホーム画面への追加の案内
 const URL0='https://hyakkakitan.github.io/',oldU=()=>/^hide100111010-spec\.github\.io$/.test(location.hostname)||window.OLDU===1,hsApp=()=>{try{return matchMedia('(display-mode: standalone)').matches;}catch(e){return false;}},hsOS=()=>S.hs||(/android/i.test(navigator.userAgent)?'a':'i');
 function hsSec(){if(hsApp())return'<p>ホーム画面のアイコンから開いています。追加は済んでいます。</p>';const o=hsOS(),out=!!window.claude,br=o=='i'?'Safari':'Chrome',L=[[out?'全画面版のページを開く':`このページを${br}で見ていることを確かめる`,out?`下のボタンを押します。ほかのアプリの中で開いたときは、リンクをコピーして${br}の上の欄に貼ります。`:`ほかのアプリの中で開いているときは、リンクをコピーして${br}の上の欄に貼ります。`],...(o=='i'?[['共有ボタンを押す','四角から上向きの矢印が出た印です。見当たらないときは「…」の中にあります。'],['「ホーム画面に追加」を選ぶ','駒のアイコンと「百花棋譚」の名前が出ます。'],['「Webアプリとして開く」をオンのまま「追加」を押す','オンにしておくと、画面いっぱいに表示されます。']]:[['右上の「︙」を押す','メニューが開きます。'],['「ホーム画面に追加」を選んで「追加」か「インストール」を押す','駒のアイコンと「百花棋譚」の名前が出ます。']])];
@@ -1659,13 +1665,13 @@ function drawMe(){const p=D.prof;{const f={hall:drawHall,mk:drawMk,ti:djTi}[S.mt
  const gs=D.games.filter(g=>g.done&&g.sum&&!g.nostat),rec=gs.slice(-10),ph=[[0,0],[0,0],[0,0]];rec.forEach(g=>g.sum.ph.forEach((a,i)=>{ph[i][0]+=a[0];ph[i][1]+=a[1];}));const pl=ph.map(a=>a[1]>=15?lossLv(a[0]/a[1]):null);
  const tags=Object.entries(p.tags).sort((a,b)=>b[1]-a[1]).slice(0,4),mx=tags[0]?.[1]||1,sd=p.n<3?3:p.n<8?2:1;
  const lo=Math.max(0,Math.round(p.x)-sd),hi=Math.min(MAXL,Math.round(p.x)+sd);const weak=pl.map((v,i)=>[v,i]).filter(a=>a[0]!=null).sort((a,b)=>a[0]-b[0])[0];
- const undone=[...D.games].reverse().find(g=>!g.looked&&g.done&&g.sum.bad.length);const nx=PB.tac.length&&lgT().q<GOAL?['drill','mix',`今日の稽古は、あと${GOAL-lgT().q}問です。復習と弱点の問題を混ぜて出します`,'今日の稽古を続ける']:ph[2][1]>=15&&ph[2][0]/ph[2][1]/1.24>.042?['drill','mate','終盤の正確さが、ほかより低めです','詰みの問題を解く']:tags[0]&&['gain','forkmiss','hang','fork','threat','line','left','trade'].includes(tags[0][0])?['drill','tac',`「${LESSON[tags[0][0]][0]}」での失点がいちばん大きいです`,'次の一手を解く']:['go','play','材料を増やすと、弱点がはっきりします','1局指す'];
+ const undone=[...D.games].reverse().find(g=>!g.looked&&g.done&&g.sum.bad.length);const nx=PB.tac.length&&lgT().q<GOAL?['drill','mix',`今日の稽古は、あと${GOAL-lgT().q}問です。復習と弱点の問題を混ぜて出します`,'今日の稽古を続ける']:(krPhase(D.games.filter(g=>!g.nostat),danNow()?.R??1000)[2]?.d??0)<-90?['drill','mate','終盤の正確さが、ほかより低めです','詰みの問題を解く']:tags[0]&&['gain','forkmiss','hang','fork','threat','line','left','trade'].includes(tags[0][0])?['drill','tac',`「${LESSON[tags[0][0]][0]}」での失点がいちばん大きいです`,'次の一手を解く']:['go','play','材料を増やすと、弱点がはっきりします','1局指す'];
  const h=p.hist.slice(-40);
  const dn=danNow();
  const mt=S.mt;pan(mt=='sty'?styleSec():mt=='sen'?senseSec():mt=='dat'?`<section><h3>力の内訳</h3>${phaseRows(ph,dn)}${[['詰み','mate'],['次の一手','tac']].map(([t,k])=>{const v=p.sk?.[k];return`<div class="lv"><span>${t}</span><div class="bar"><i style="width:${v&&v.n>=5?pct(clamp(v.R/3000,.03,1)):0}%"></i></div><b>${v&&v.n>=5?danT(v.R):'<span class="sub">測定前</span>'}</b></div>`;}).join('')}</section>
 <section><h3>失点の多い原因</h3>${tags.length?tags.map(([k,v])=>`<div class="lv" style="grid-template-columns:9.5em 1fr"><span>${LESSON[k]?.[0]||k}</span><div class="bar"><i style="width:${pct(v/mx)}%;background:var(--bad)"></i></div></div>`).join('')+`<div class="les"><p>${LESSON[tags[0][0]]?.[1]||''}</p></div>`:'<p class="sub">感想戦を済ませた対局が増えると、ここに並びます。</p>'}</section>
 ${paceSec()}
-${stats()}`:`${rtSec()}<section><h3>指し手の正確さから見た段位</h3>${dn?`<p class="big">${DAN[dn.i].t}<span style="font-size:22px"> 前後</span></p><p>可能性が高い範囲は <b>${DAN[dn.lo].t}〜${DAN[dn.hi].t}</b>。将棋倶楽部24ならR${Math.round(dn.R/50)*50}くらいです。</p>${note('計算の方法',`<p class="sub">${dn.k}局の指し手を、人間${898}人分の実測データと比べた値です。10局以上たまると、幅が狭まります。</p>`)}`:'<p class="big">測定前</p><p class="sub">ヒントや待ったを使わない対局を1局終えると、計算が始まります。</p>'}${calm()&&D.games.some(g=>g.test&&now()-g.t<432e5)?``+btn('test','もう1局測る','wide'):btn('test','棋力を測る（強いAIと1局）','p wide')}${danTable(dn)}</section>
+${stats()}`:`${rtSec()}<section><h2>いまの棋力</h2>${dn?`<p class="big">${DAN[dn.i].t}<span style="font-size:22px">　R${Math.round(dn.R/10)*10}</span></p><p>${dn.lo==dn.hi?'':`<b>${DAN[dn.lo].t}〜${DAN[dn.hi].t}</b>の範囲です（±${Math.round(dn.se/10)*10}）。`}${dn.k<10?`あと${10-dn.k}局で、もっとしぼれます。`:''}</p><div class="krm"><p><small>指し手から</small><b>R${Math.round(dn.mR/10)*10}</b><i>±${Math.round(dn.mse/10)*10}・${dn.k}局</i></p>${myRt()?.n?`<p><small>勝敗から</small><b>${Rn(myRt().R)}</b><i>±${Math.round(Math.hypot(myRt().rd,250)/10)*10}・${myRt().n}局</i></p>`:''}</div>${note('計算の方法',`<p class="sub">1手ごとに、同じ難しさの局面での人の平均と比べます。難しい局面での損は小さく、やさしい局面での損は大きく見ます。点数のわかる人の将棋のべ約2,000局に合わせた式で、式に使っていない人で試すと、実際の点数との差は5局で平均200点ほどでした。最近の対局ほど重く見て、レーティング対局の勝敗と合わせます。</p>`)}`:'<p class="big">測定前</p><p class="sub">ヒントや待ったを使わない対局を1局終えると、計算が始まります。</p>'}${calm()&&D.games.some(g=>g.test&&now()-g.t<432e5)?btn('test','もう1局測る','wide'):btn('test','棋力を測る（互角のAIと1局）','p wide')}${danTable(dn)}</section>
 
 ${featSec(dn)}`);}
 function rtSec(){const t=myRt();if(!t?.n)return`<section><h2>レーティング</h2><p>AIと1局指すと、計算が始まります。</p></section>`;const R=t.R,k=danOf(R),e=1.96*t.rd,mx=t.h.length>10?Math.max(...t.h.slice(10).map(x=>x[1])):0,pl=[...t.h].slice(-10),w=pl.filter(x=>x[3]>0).length,x=rLv(R);
