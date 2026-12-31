@@ -53,7 +53,7 @@ function senpo(mv,want){const wt=want=='*'?null:new Set(want||[]),old=want=='*',
   if(!swing[c]&&!swing[c^1]&&rf==2){ // 相居飛車
    if(old?!g(1,7,6)&&!o(1,3,4)&&!g(1,6,6)&&g(1,2,5)&&o(1,8,5)&&ply>=5&&ply<=14:pt==6&&cap&&T(cap)==1&&f1==2&&r1==4&&!traded&&!(g(1,7,6)&&o(1,3,4))&&!g(1,6,6)&&!g(4,7,7)&&!o(4,3,3)&&orook&&of==8&&(o(1,8,4)||o(1,8,5)||![1,2,3,4,5,6,7,8,9].some(r=>o(1,8,r)))&&ply<=40)S('相掛かり');
    if(traded&&ply<=34&&(o(1,8,5)||o(1,8,4))&&(g(1,2,6)||g(1,2,5))&&!ex.yoko[0]&&!ex.yoko[1])S('角換わり');}
-  if(pt==6&&cap&&T(cap)==1&&to==at('R34')[1]&&ply<=30&&!swing[c^1]&&!swing[c]){ex.yoko[c]=1;S(c&&ex.yoko[0]?'相横歩取り':'横歩取り');}
+  if(pt==6&&cap&&T(cap)==1&&to==at('R34')[1]&&ply<=(old?30:22)&&!swing[c^1]&&!swing[c]&&(old||from(2,4))){ex.yoko[c]=1;ex.yp=ply;S(c&&ex.yoko[0]?'相横歩取り':'横歩取り');}
   if(ex.yoko[c]&&rf==3&&rr==4&&g(1,3,6)&&ply<=40&&(g(3,3,7)||g(8,5,8)))S('青野流');
   if(!swing[c]&&rf<=4&&rf){
    if(pt==4&&!DROP(m)&&ply<=40){const f=fl(to)+1,r=to%9+1;if(f==2&&r==6&&from(2,7)&&rf==2&&rr==8&&own2())S('棒銀');
@@ -94,7 +94,7 @@ function senpo(mv,want){const wt=want=='*'?null:new Set(want||[]),old=want=='*',
     if(at1(4,4,5)&&mvd&&fl(fr)+1==3&&fr%9+1==6)S('鎖鎌銀');
     if(at1(4,3,6)&&mvd&&fl(fr)+1==2)S('UFO銀');
     if(at1(4,5,6)&&from(4,7)&&g(1,5,7)&&!traded)S('相掛かり腰掛け銀');}
-   if(yo&&ply<=30){if(g(5,7,7)&&rf==2&&rr==6)S('横歩取り3三角型空中戦');if(at1(3,7,7)&&g(5,8,8))S('横歩取り3三桂戦法');if(DROP(m)&&at1(5,8,5)&&g(1,8,7))S('横歩取り2三歩戦法');}
+   if(yo&&ply<=30&&(old||ply-ex.yp<=15)){if(g(5,7,7)&&rf==2&&rr==6)S('横歩取り3三角型空中戦');if(at1(3,7,7)&&g(5,8,8))S('横歩取り3三桂戦法');if(DROP(m)&&at1(5,8,5)&&g(1,8,7)&&(old||ply-ex.yp<=5&&g(1,2,5)&&rf==2&&rr==8))S('横歩取り2三歩戦法');}
    if(ex.yoko[c]&&c==0&&pt==6&&PRO(m)&&f1==3&&r1==3&&cap&&T(cap)==5&&ply<=24)ex.take=1;
    if(c==1&&at1(7,7,9)&&g(4,7,8)&&g(5,8,8)&&ply<=12)S('都成流');
    if(!sw&&g(1,7,7)&&g(1,5,6)&&g(4,5,7)&&K(5,9)&&!g(7,7,8)&&g(7,6,9)&&g(1,2,5)&&ply<=14)S('かまいたち戦法');
@@ -169,7 +169,7 @@ function senpo(mv,want){const wt=want=='*'?null:new Set(want||[]),old=want=='*',
    if(!swing[c]&&g(4,7,7)&&g(5,4,6)&&oh(5,6,4)&&!traded&&(old||!swing[c^1]&&oh(4,3,3)&&g(7,6,7)))S('脇システム');
    if(ex.yoko[c]&&rf==3&&rr==4&&K(6,8)&&ply<=30)S('勇気流');
    if(c==1&&ex.yoko[0]&&rf==2&&rr==5&&ply<=36)S('横歩取り8五飛');
-   if(c==1&&ex.yoko[0]&&DROP(m)&&pt==5&&f1==6&&r1==5&&ply<=24)S('横歩取り4五角');
+   if(c==1&&ex.yoko[0]&&DROP(m)&&pt==5&&f1==6&&r1==5&&ply<=24&&(old||ply-ex.yp<=7))S('横歩取り4五角');
    if(c==1&&pt==5&&cap&&T(cap)==5&&f1==2&&r1==2&&ply<=12&&!swing[0]&&!swing[1])ex.itte=1;if(c==1&&ex.itte&&!swing[0]&&!swing[1]&&(g(1,2,6)||g(1,2,5))&&g(4,8,8)&&ply<=24)S('一手損角換わり');
    if(ply==2&&pt==1&&f1==3&&r1==6&&g(1,7,7))S('2手目△7四歩戦法');
    if(!swing[c]&&traded&&!swing[c^1]&&pt==4&&!DROP(m)){if(f1==2&&r1==6&&from(2,7)&&rf==2)S('角換わり棒銀');if(f1==4&&r1==6&&from(3,7)&&(g(1,3,6)||g(1,3,5)))S(K(5,9)?'極限早繰り銀':'角換わり早繰り銀');}
