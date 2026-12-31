@@ -506,6 +506,9 @@ h3 .ic.ih{width:26px;height:26px;display:inline-block;vertical-align:-7px;margin
 .tsg .ki em{display:block;font-style:normal;font-size:12px;color:#cfc8ea}.tsg .ki.can em{margin-top:2px;padding:2px 0;border-radius:8px;background:#ffd35c;color:#3a2600;font-weight:700}
 .tsd .bc{zoom:.84}.tse em{white-space:nowrap;display:flex;align-items:center}.tsd .tsm{text-align:center;margin:12px 0 8px}.tsd .tsm b{font-size:19px}.tsd .tsl{text-align:center;font-weight:700;margin:6px 0 10px}
 
+html{overflow-x:clip;overscroll-behavior-x:none;touch-action:pan-y}body{overscroll-behavior-x:none;touch-action:pan-y}
+@media(max-width:699px) and (orientation:portrait),(max-width:699px) and (min-height:501px),(max-width:699px) and (pointer:fine),(max-height:699px) and (orientation:landscape) and (max-height:500px) and (pointer:coarse){#app{overflow-x:clip}}
+
 html.rot{overflow:hidden;height:100%}html.rot body{position:fixed!important;top:0;left:0;margin:0;width:calc(100*var(--vw1));height:calc(100*var(--vh1))!important;overflow:hidden!important;transform-origin:0 0}
 html.r90 body{transform:translateY(calc(100*var(--vw1))) rotate(-90deg)}html.r27 body{transform:translateX(calc(100*var(--vh1))) rotate(90deg)}
 html.r90{--sat:env(safe-area-inset-left,0px);--sab:env(safe-area-inset-right,0px);--sal:0px;--sar:0px}html.r27{--sat:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-left,0px);--sal:0px;--sar:0px}
