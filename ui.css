@@ -509,6 +509,8 @@ h3 .ic.ih{width:26px;height:26px;display:inline-block;vertical-align:-7px;margin
 html{overflow-x:clip;overscroll-behavior-x:none;touch-action:pan-y}body{overscroll-behavior-x:none;touch-action:pan-y}
 @media(max-width:699px) and (orientation:portrait),(max-width:699px) and (min-height:501px),(max-width:699px) and (pointer:fine),(max-height:699px) and (orientation:landscape) and (max-height:500px) and (pointer:coarse){#app{overflow-x:clip}}
 
+.tqh{display:grid;place-items:center;width:140px;aspect-ratio:4/5;border-radius:16px;background:radial-gradient(circle at 50% 40%,#4a3b8f,#120f2e 75%);color:#ffe9b0;font-size:64px;text-shadow:0 0 18px #b9a0ff}
+
 html.rot{overflow:hidden;height:100%}html.rot body{position:fixed!important;top:0;left:0;margin:0;width:calc(100*var(--vw1));height:calc(100*var(--vh1))!important;overflow:hidden!important;transform-origin:0 0}
 html.r90 body{transform:translateY(calc(100*var(--vw1))) rotate(-90deg)}html.r27 body{transform:translateX(calc(100*var(--vh1))) rotate(90deg)}
 html.r90{--sat:env(safe-area-inset-left,0px);--sab:env(safe-area-inset-right,0px);--sal:0px;--sar:0px}html.r27{--sat:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-left,0px);--sal:0px;--sar:0px}
