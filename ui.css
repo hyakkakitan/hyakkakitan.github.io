@@ -500,6 +500,12 @@ h3 .ic.ih{width:26px;height:26px;display:inline-block;vertical-align:-7px;margin
 
 .krm{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}.krm p{display:grid;justify-items:center;margin:0;padding:8px 4px;border-radius:12px;background:#ffffff80;border:1px solid #c8cfe6}.krm small{font-size:12px;color:#4d5677}.krm b{font-size:20px}.krm i{font-style:normal;font-size:12px;color:#4d5677}
 
+.tse{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:2px 0 10px;padding:8px 14px;border-radius:14px;border:1.5px solid #d9a93e;background:linear-gradient(120deg,#2a1f5c,#43307f);color:#fff;text-align:left}.tse span{display:grid;flex:1}.tse b{font-size:16px;color:#ffe9b0}.tse small{font-size:12px;color:#e4defc}.tse em{font-style:normal;font-weight:700}.tse>i{font-style:normal;font-size:20px;color:#ffe9b0}
+.tsh .tsn{margin:2px 0 0;font-size:12.5px;color:#e4defc;text-align:center}
+.tst{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.tst button{position:relative;flex:1 1 auto;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid #c8cfe6;background:#ffffffb0;color:#1c2447;font-weight:700;font-size:14px}.tst button[aria-pressed=true]{background:#3d5df0;border-color:#3d5df0;color:#fff}.tst i{position:absolute;top:-6px;right:-3px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#d5243f;color:#fff;font:700 12px/19px sans-serif}
+.tsg .ki em{display:block;font-style:normal;font-size:12px;color:#cfc8ea}.tsg .ki.can em{margin-top:2px;padding:2px 0;border-radius:8px;background:#ffd35c;color:#3a2600;font-weight:700}
+.tsd .bc{zoom:.84}.tse em{white-space:nowrap;display:flex;align-items:center}.tsd .tsm{text-align:center;margin:12px 0 8px}.tsd .tsm b{font-size:19px}.tsd .tsl{text-align:center;font-weight:700;margin:6px 0 10px}
+
 html.rot{overflow:hidden;height:100%}html.rot body{position:fixed!important;top:0;left:0;margin:0;width:calc(100*var(--vw1));height:calc(100*var(--vh1))!important;overflow:hidden!important;transform-origin:0 0}
 html.r90 body{transform:translateY(calc(100*var(--vw1))) rotate(-90deg)}html.r27 body{transform:translateX(calc(100*var(--vh1))) rotate(90deg)}
 html.r90{--sat:env(safe-area-inset-left,0px);--sab:env(safe-area-inset-right,0px);--sal:0px;--sar:0px}html.r27{--sat:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-left,0px);--sal:0px;--sar:0px}
