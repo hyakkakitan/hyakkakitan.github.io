@@ -54,7 +54,7 @@ async function sync(){try{const c=window.claude;if(!c?.use)return;const[d,us]=aw
 /* ---------- エンジン ---------- */
 let L=null;const W=[];
 class Wk{constructor(url,w,n){this.w=new Worker(url);this.q=[];this.busy=null;this.id=0;this.ready=new Promise((ok,no)=>{this.w.onmessage=e=>{if(e.data.ready){ok();return;}if(e.data.err){no(e.data.err);toast('エンジンが止まりました。ページを開き直してください（対局は保存されています）',9000);return;}const b=this.busy;this.busy=null;b&&b.ok(e.data.r);this.next();};this.w.onerror=e=>no(e.message);});this.w.postMessage({init:1,w,n,h:Wk.h});}
- run(f,a,pr=0){return new Promise(ok=>{const j={f,a,pr,ok};const i=this.q.findIndex(x=>x.pr<pr);if(i<0)this.q.push(j);else this.q.splice(i,0,j);this.next();});}
+ run(f,a,pr=0){if(dpRun&&pr!=3&&this===W[0]&&W[1]&&W[1]!==this)return W[1].run(f,a,pr);return new Promise(ok=>{const j={f,a,pr,ok};const i=this.q.findIndex(x=>x.pr<pr);if(i<0)this.q.push(j);else this.q.splice(i,0,j);this.next();});}
  next(){if(this.busy||!this.q.length)return;this.busy=this.q.shift();this.w.postMessage({f:this.busy.f,a:this.busy.a});}}
 const FN={
  lps:(E,p0,mv,c,R)=>{if(typeof H=='undefined'||!H)return null;const o=[];let p=Object.assign(new Pos(),p0);for(let i=0;i<mv.length&&i<200;i++){if(i>=8&&p.s==c){const m=mv.slice(0,i);E.set(p0,m);const L=E.legal(),k=L.indexOf(mv[i]);if(k>=0&&L.length>1)o[i]=[...R.map(r=>Math.log(H.prob(p,L,m,r)[k]+1e-6)),L.length];}p=p.play(mv[i]);}return o;},
@@ -384,7 +384,7 @@ ${btn('gear','相手の戦法・考える時間などの設定','wide lk2')}</se
 <div class="mv"><h2 style="font-size:17px">${last==null?(my?'あなたの番です。駒を選んでください':'相手が考えています'):last>=HCB?hcN(c.hc)+'　相手から指します':`${c.hc?hcN(c.hc)+'　':''}${c.mv.length-(c.hc?1:0)}手目　${mname(posAt(c.mv,c.mv.length-1),last,c.mv[c.mv.length-2])}`}</h2>${p.check()?'<span class="tag b">王手</span>':''}</div>
 ${!c.rk&&lostCause(c)?`<div class="les"><p>形勢が大きく離れました。ここで終えて、分かれ目の局面から指し直すこともできます。</p>${btn('gu','投了して分かれ目を見る','wide')}</div>`:''}<div class="row two gmr"${S.warn||S.cf?" hidden":""}>${S.rs?btn('noask','やめる')+btn('resign','本当に投了','p'):btn('gmn',GSV+'設定')+btn('ask',ic('flag')+'投了')}</div>
 ${c.test?'':''}${c.rk?`<p class="sub">レーティング対局（${RKS[c.rk].n}）　${RKS[c.rk].s}。待ったとヒントはありません。</p>`:c.tw?`<p class="sub twt"><b>${twPl(c.tw)}</b>　${!twG().ms&&c.tw==twG().f?'棋力測定　勝っても負けても、次の階へ進めます':(twNow(c)?`<span class="twok">★ ${twA(c.tw)[c.am??2].t}　できました。あとは勝つだけ</span>`:'★ '+twA(c.tw)[c.am??2].t)}</p>`:c.hk?'<p class="sub twt"><b>本気の勝負</b>　待ったとヒントはありません。</p>':''}`);}
-$('#pan').addEventListener('change',e=>{const s=D.prof.set,t=e.target,m={fsty:['style',t.value],ffix:['fix',t.value],fgd:['guard',t.checked],fud:['ud',t.value],fcalm:['calm',t.checked],fiki:['iki',+t.checked],flrn:['learn',t.checked],fmood:['mood',t.checked],fspd:['spd',t.value],fkai:['kai',t.value],fev:['ev',t.checked],ffx:['fx',t.checked],pclk:['pclk',t.value],pdir:['pdir',t.value],pud:['pud',t.value],pme:['pme',t.value],pn0:['pn0',t.value],pn1:['pn1',t.value]}[t.id];if(m){s[m[0]]=m[1];save('prof',D.prof);if(t.id=='fcalm'||t.id=='fmood')draw();if(t.id=='ffix'){draw();}}});
+$('#pan').addEventListener('change',e=>{const s=D.prof.set,t=e.target,m={fsty:['style',t.value],ffix:['fix',t.value],fgd:['guard',t.checked],fdp:['deep',t.checked],fud:['ud',t.value],fcalm:['calm',t.checked],fiki:['iki',+t.checked],flrn:['learn',t.checked],fmood:['mood',t.checked],fspd:['spd',t.value],fkai:['kai',t.value],fev:['ev',t.checked],ffx:['fx',t.checked],pclk:['pclk',t.value],pdir:['pdir',t.value],pud:['pud',t.value],pme:['pme',t.value],pn0:['pn0',t.value],pn1:['pn1',t.value]}[t.id];if(m){s[m[0]]=m[1];save('prof',D.prof);if(t.id=='fcalm'||t.id=='fmood')draw();if(t.id=='ffix'){draw();}}});
 // 27点法の入玉宣言
 function declare(p,c){const k=p.king(c);if(k<0||rk(c,k)>2||p.check(c)||p.s!=c)return false;let n=0,v=0;for(let s=0;s<81;s++){const x=p.b[s];if(x&&C(x)==c&&T(x)!=8&&rk(c,s)<3){n++;v+=[5,6,13,14].includes(T(x))?5:1;}}for(let t=1;t<8;t++)v+=p.h[c][t]*(t==5||t==6?5:1);return n>=10&&v>=(c?27:28);}
 ACT.cfy=()=>{const f=S.cf;S.cf=null;if(f)userMove(f.m,f.dt);};ACT.cfx=()=>{D.cur.ni=1;save();ACT.cfy();};ACT.cfn=()=>{S.cf=null;D.cur.rc=(D.cur.rc||0)+1;draw();};
@@ -819,6 +819,13 @@ function knCand(){const g=kg(),C=CDC.get(knKey());let L=KN.fz||(KN.v.length?C?.L
  if(KN.v.length)o=L.slice(0,4).map((l,i)=>({...l,n:i+1}));
  else{const pl=g.mv[KN.p]??null;o=L.slice(0,3).map((l,i)=>({...l,n:i+1,me:l.m===pl}));if(pl!=null&&!o.some(l=>l.me)){const a=g.an[KN.p+1],sc=L.find(l=>l.m===pl)?.sc??C?.ps??(a?.[0]?-a[0][1]:null);if(sc!=null){if(o.length>2)o.pop();o.push({m:pl,sc,pv:[pl,...(a?.[0]?.[2]||[])],n:0,me:1});}}const y=KN.my[KN.p];if(y&&!o.some(l=>l.m==y.m))o.push({...y,n:-1});}
  return o.map(l=>({...l,d:Math.max(0,wp(top)-wp(l.sc))}));}
+// 候補手をいつもの深さで出したあと、もう1つの計算係で 100万→250万→500万局面と深める。局面を動かすか、落ち着いたら止める
+const dpOn=()=>D.prof.set.deep!==false,DPN=[1000000,2500000,5000000],dpT=n=>n>=1e4?Math.round(n/1e4)+'万':n;let dpRun=0;
+async function knDeep(){if(dpRun||!dpOn()||!KN||!kkOn()||document.hidden)return;const g=kg(),kR0=kR(),k=knKey(),c=CDC.get(k),v=KN.v.length,mv=knMv(),pl=v?null:g.mv[KN.p]??null;if(!c||!c.L.length||c.st||c.L.length&&isMate(c.L[0].sc)&&c.n)return;const n=DPN[c.di||0];if(!n)return;dpRun=1;let ok=0;
+ try{const L=await W[0].run('an',[kR0,mv,n,5],3),cur=()=>KN&&kg()===g&&kkOn()&&knKey()==k;if(L.length){let ps=c.ps;if(pl!=null&&!L.some(l=>l.m==pl)&&cur()){const o=await W[0].run('chk',[kR0,mv,[pl],Math.round(n/3)],3);ps=o.o[pl]??ps;}const same=c.n&&L.slice(0,3).every((l,i)=>c.L[i]?.m==l.m&&Math.abs(wp(l.sc)-wp(c.L[i].sc))<.015),di=(c.di||0)+1;CDC.set(k,{L:L.map(l=>({m:l.m,sc:l.sc,pv:l.pv})),ps,n,di,st:same||di>=DPN.length?1:0});ok=1;if(cur()&&dpOn())draw();}}catch(e){}finally{dpRun=0;}
+ if(ok&&KN&&kkOn())knDeep();}
+const dpBtn=()=>{const c=CDC.get(knKey()),on=dpOn();return`<button type="button" class="dpb" data-a="dp" aria-pressed="${on}" aria-label="深く読む">深読み${on?c?.n?` ${dpT(c.n)}${c.st?'':'…'}`:' …':' 切'}</button>`;};
+ACT.dp=()=>{D.prof.set.deep=!dpOn();save('prof',D.prof);draw();};
 async function knLoad(){const g=kg(),kR0=kR(),k=knKey(),v=[...KN.v],mv=knMv(),pl=v.length?null:g.mv[KN.p]??null;if(CDC.has(k)||cdRun)return;cdRun=k;try{const L=await W[1].run('an',[kR0,mv,v.length?220000:380000,5],9);let ps=null;if(pl!=null&&!L.some(l=>l.m==pl)){const o=await W[1].run('chk',[kR0,mv,[pl],250000],9);ps=o.o[pl];}CDC.set(k,{L:L.map(l=>({m:l.m,sc:l.sc,pv:l.pv})),ps});if(CDC.size>90)CDC.delete(CDC.keys().next().value);
  if(v.length==1&&KN&&kg()===g&&!knB().slice(0,3).some(l=>l.m==v[0]))KN.my[mv.length-1]={m:v[0],sc:L.length?-L[0].sc:31999,pv:[v[0],...(L[0]?.pv||[])]};}catch(e){}finally{cdRun='';}
  if(!KN||kg()!==g||!kkOn())return;if(knKey()==k)knHit();if(!CDC.has(knKey())&&knOpen())knLoad();if(knKey()==k)draw();}
@@ -852,9 +859,9 @@ function drawKk(g){const Q=KN?.q&&S.view=='drill'?KN.q:null;if(!Q){if(!KN||KN.q|
  pan(`<div class="kng" role="img" aria-label="形勢グラフ。さわると、その局面へ移ります">${Q?knGV(me):knG(g,me)}</div>
 <div class="knh"><b>${V?`${V}手先 ${esc(nm)}`:Q?'問題の局面':pl==null?'終局':`${KN.p+(kg().mv?.[0]>=HCB?0:1)}手目 ${esc(nm)}`}</b>${V?`<em class="ptn">${mt?'あなたの番':'相手の番'}</em>`:x?`<em class="pt${x.k}">${x.k=='m'?'分かれ目':'好手'}</em>`:Q||mine||pl==null?'':'<em class="ptn">相手の手</em>'}${w!=null?`<i>${op&&w2!=null?`勝率 ${pct(w)}<span>→</span><b class="${w2<w-.03?'dn':w2>w+.03?'up':''}">${pct(w2)}%</b>`:`勝率 <b>${pct(w)}%</b>`}</i>`:''}</div>
 <div class="knc${op?'':' q'}">${op?cs.join(''):btn('kna','答えを見る','wide')}</div>
-<div class="knp">${cap}</div>
+<div class="knp">${cap}${op?dpBtn():''}</div>
 <div class="knv"><button type="button" class="btn" data-a="knb">${Q?'やめる':'総評'}</button><button type="button" class="btn ar" data-a="kns" data-x="-1" aria-label="1手戻る"${Q?V?'':' disabled':KN.p||V?'':' disabled'}><i class="l"></i></button><button type="button" class="btn ar" data-a="kns" data-x="1" aria-label="1手進む"${V||Q?LG(p).length?'':' disabled':KN.p<g.mv.length?'':' disabled'}><i></i></button>${Q?btn('nx',S.ses.i+1<S.ses.q.length?'次の問題へ':'結果を見る','p'):V?btn('knx','要点の局面へ戻る','p'):`<button type="button" class="btn p" data-a="knn" data-x="1">${KN.L.length?(KN.at==KN.L.length-1?'総評へ戻る':KN.at<0?'要点へ':`次の要点<small>${KN.at+2} / ${KN.L.length}</small>`):'総評へ'}</button>`}</div>`);
- if(op)knLoad();}
+ if(op){knLoad();knDeep();}}
 // 問題のあとの変化: 進めた局面ごとの勝率をつなぐ
 function knGV(me){const H=42,n=Math.max(8,KN.v.length+KN.nx.length,1),pt=[];for(let i=0;i<=KN.v.length;i++){const L=i?CDC.get(knKey(KN.v.slice(0,i)))?.L:knB();if(L?.length){const w=wp(L[0].sc);pt.push([i,((i&1)==0)?w:1-w]);}}const X=i=>+(i/n*86+12).toFixed(2),Y=w=>+(3+(1-w)*(H-6)).toFixed(1),d=pt.map(([i,w],k)=>(k?'L':'M')+X(i)+' '+Y(w)).join('');
  return`<svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${pt.length>1?`<path class="a" d="${d}L${X(pt.at(-1)[0])} ${H/2}L${X(pt[0][0])} ${H/2}Z"/>`:''}<path class="h" d="M0 ${H/2}H100"/><path class="l" d="${d}"/></svg><u style="left:${X(KN.v.length)}%"></u>${pt.map(([i,w])=>`<i class="ptg${i==KN.v.length?' on':''}" style="left:${X(i)}%;top:${Y(w)}px"></i>`).join('')}<small>有利</small><small class="b">不利</small>`;}
@@ -1673,6 +1680,7 @@ function drawSet(){if(S.adm)return drawAdm();const p=D.prof,s=p.set;pan(`${D.cur
 ${sndSet()}<section><h3>対局のしやすさ</h3><label class="sw"><input type="checkbox" id="fcalm"${calm()?' checked':''}>落ち着きモード</label><p class="sub">1局に2回まで</p><label class="sw"><input type="checkbox" id="fiki"${D.prof.set.iki===0?'':' checked'}${calm()?'':' disabled'}>ひと呼吸の確認</label><p class="sub">1局に3回まで</p>
 <label>待った（塔は1局に1回まで）<select id="fud">${[["n","何回でも"],["1","1局に1回"],["0","なし"]].map(([v,t])=>`<option value="${v}"${udM()==v?" selected":""}>${t}</option>`).join("")}</select></label>
 <label class="sw"><input type="checkbox" id="fgd"${s.guard?' checked':''}>大きな悪手を指したら、その場で知らせる</label>
+<label class="sw"><input type="checkbox" id="fdp"${dpOn()?' checked':''}>感想戦で、見ている局面を深く読み続ける</label>
 <label class="sw"><input type="checkbox" id="fev"${s.ev?' checked':''}>対局中に勝率を表示する</label>
 <label class="sw"><input type="checkbox" id="ffx"${s.fx===false?'':' checked'}>戦法・囲いができたらエフェクトを出す</label></section>
 <section><h3>対戦相手</h3><label class="sw"><input type="checkbox" id="flrn"${lnOn()?' checked':''}>対局から学習する</label><label class="sw"><input type="checkbox" id="fmood"${moodOn()?' checked':''}>相手の表情とひとことを出す</label>
