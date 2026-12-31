@@ -1434,8 +1434,10 @@ ACT.hkgo=id=>{if(CHL[id]){if(!D.cur){GZ().ds='';D.prof.set.chr=id;}stGo(id,opLv(
 // ---- 百花の塔
 const TWN=100,twH=(f,k=0)=>{let h=(f*2654435761^k*40503)>>>0;h^=h>>>15;h=Math.imul(h,2246822519)>>>0;return(h^h>>>13)>>>0;};
 const TWB=['taiga2','genbu','hinata2','kurenai','raijin','kitsune','karasu','koakuma','ryu','ouka'],TWS={99:'kagami',101:'goro2',110:'ayane',120:'tatsuomi'};
+// 同じ層の番人とは重ならないようにする
+const twWho=(f,L)=>{const g=(a,b)=>b?g(b,a%b):a,N=L.length,n=f-1-Math.floor((f-1)/10);let s=Math.max(1,Math.round(N*.38));while(g(s,N)>1)s++;let i=(n*s+3)%N;if(L[i]==TWB[Math.floor((f-1)/10)%10])i=(i+s*(N>>1))%N;return L[i];};
 // 1階は自分より少しやさしい相手から。100階で最強に届く
-function twF(f){const sp=TWS[f],boss=f%10==0||!!sp,L=Object.keys(IT.ds).filter(k=>!IT.ds[k].tw&&!IT.ds[k].sec&&(f>40||IT.ds[k].r<3)),id=sp||(boss)?sp||TWB[(f/10-1)%10]:L[(f*7+3)%L.length],b=twG().b,q=f%5,t={f,boss,id,lv:0};
+function twF(f){const sp=TWS[f],boss=f%10==0||!!sp,L=Object.keys(IT.ds).filter(k=>!IT.ds[k].tw&&!IT.ds[k].sec&&(f>40||IT.ds[k].r<3)),id=sp||(boss)?sp||TWB[(f/10-1)%10]:twWho(f,L),b=twG().b,q=f%5,t={f,boss,id,lv:0};
  t.lv=clamp(twE()+(f==99?0:f==100?.7:f>100&&boss?.6:TWV[f%10])-(f==twG().f?twEz():0),0,MAXL);t.A=twA(f);return t;}
 // めあて: 相手の指し方に左右されず、自分の手だけで組める戦法と囲いに限る
 const TWA=[[['四間飛車',1],['中飛車',1],['三間飛車',1],['棒銀',1],['四間飛車',1],['向かい飛車',1]],[['右四間飛車',1],['原始中飛車',1],['早石田',1],['棒銀',1],['三間飛車',1],['向かい飛車',1]],[['早石田',1],['右四間飛車',1],['ゴキゲン中飛車',1],['原始中飛車',1],['向かい飛車',1],['端角中飛車',1]]];
