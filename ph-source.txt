@@ -1,0 +1,406 @@
+百花棋譚の深読みエンジン（ph.wasm / ph.js / ph-w.js）のソースコード
+
+元にしたもの: やねうら王 https://github.com/yaneurao/YaneuraOu  commit 9218ced0ff8c2a1a77be8fd237bb94882bba253c
+ライセンス: GNU General Public License v3（license-gpl3.txt）。改変した部分も同じです。
+評価関数: つようら王11mini（ph-nn.bin, ph-pg.bin） Copyright (c) 2026 やねうら王プロジェクト。MIT License（ph-nn-license.txt）。中身は変えていません。
+
+改変（2027-01-02）
+・共有メモリーを使わず、1スレッドで動くようにした
+・評価関数の計算を、ブラウザの命令（WebAssembly SIMD）に合わせて書き直した。計算結果は元と同じ
+・歩の形の履歴の表を小さくし、使うメモリーを減らした
+
+組み立て: ph-src.tar.xz を展開し、元のソースの tools を隣に置いて b.sh を実行（Emscripten 3.1.6）
+  X="-DUSE_LAZY_EVALUATE=1 -DUSE_FINNY_TABLES -DUSE_FINNY_RESET -DPH_NZ=3" bash b.sh ka2_4096_8_64 ph.js
+全部のソース: ph-src.tar.xz　変えた所だけ: 下の差分
+
+diff -ruN -x obj yane/source/Makefile ph/Makefile
+--- yane/source/Makefile	2027-01-02 06:11:12.943537074 +0900
++++ ph/Makefile	2027-01-02 06:46:28.515581987 +0900
+@@ -261,20 +261,20 @@
+ 		CPPFLAGS += -DUSE_SSE42 -msse4.2
+ 		# Stockfish同様、WASMではRelaxedAtomicの軽量経路を使う。
+ 		# ただしポインター幅より大きな型などは、RelaxedAtomic側の判定でatomicを維持する。
+-		CPPFLAGS += -pthread -DUSE_SLOPPY_ATOMICS
++		CPPFLAGS += -DUSE_SLOPPY_ATOMICS
+ 		CPPFLAGS += -s STRICT=1
+-		LDFLAGS += --pre-js wasm_pre.js
++		
+ 		# LDFLAGS += --preload-file eval/nn.bin
+ 		LDFLAGS += -s MODULARIZE=1 -s EXPORT_NAME="$(EM_EXPORT_NAME)" -s ENVIRONMENT=web,worker,node
+-		LDFLAGS += -s PTHREAD_POOL_SIZE=32
++		
+ 		# -s PTHREAD_POOL_SIZE_STRICT=32
+-		LDFLAGS += -s FILESYSTEM=1 -s EXIT_RUNTIME=0 -s "EXPORTED_RUNTIME_METHODS=['FS','ccall']"
+-		LDFLAGS += -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=$(EM_INITIAL_MEMORY_SIZE) -s MAXIMUM_MEMORY=4294967296
+-		LDFLAGS += -s STACK_SIZE=67108864
++		LDFLAGS += -s BINARYEN_EXTRA_PASSES='--one-caller-inline-max-function-size=0' --profiling-funcs --no-entry -s FILESYSTEM=1 -s EXIT_RUNTIME=0 -s "EXPORTED_RUNTIME_METHODS=['FS','ccall','HEAP8']" -s "EXPORTED_FUNCTIONS=['_ph_init','_usi_command','_malloc','_free']"
++		LDFLAGS += -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=$(EM_INITIAL_MEMORY_SIZE) -s MAXIMUM_MEMORY=536870912
++		LDFLAGS += -s TOTAL_STACK=16777216 -s ENVIRONMENT=web,worker,node
+ 		# LDFLAGS += -s PROXY_TO_PTHREAD
+ 		# LDFLAGS += -s ALLOW_UNIMPLEMENTED_SYSCALLS
+ 		# LDFLAGS += -s ASSERTIONS
+-		LDFLAGS += -s --closure 1
++		LDFLAGS += -s 
+ 	endif
+ endif
+ 
+@@ -322,7 +322,7 @@
+ # CPPFLAGS  += -g3 -ggdb
+ 
+ CPPFLAGS += -DNO_EXCEPTIONS
+-LDFLAGS += -lpthread
++LDFLAGS += 
+ LDFLAGS += -v
+ 
+ OBJDIR   = ../obj
+Binary files yane/source/YaneuraOu-by-gcc and ph/YaneuraOu-by-gcc differ
+diff -ruN -x obj yane/source/engine.cpp ph/engine.cpp
+--- yane/source/engine.cpp	2027-01-02 06:11:12.944627496 +0900
++++ ph/engine.cpp	2027-01-02 06:19:42.347779478 +0900
+@@ -836,7 +836,9 @@
+     // このあと重い処理を行うのでスレッドの起動が遅延する可能性があるから、先にスレッドを生成して、そのスレッドが起動したことを
+     // 確認してから処理を行う。
+ 
++#if !defined(__EMSCRIPTEN__) // 改変: 百花棋譚
+     KeepAliveThread keep_alive;
++#endif
+ 
+     // --- Keep Alive的な処理ここまで ---
+ 
+diff -ruN -x obj yane/source/history.h ph/history.h
+--- yane/source/history.h	2027-01-02 06:11:12.948627496 +0900
++++ ph/history.h	2027-01-02 06:46:28.511942520 +0900
+@@ -24,7 +24,7 @@
+ // -----------------------
+ 
+ // 歩の陣形に対するhistoryのサイズ
+-constexpr int PAWN_HISTORY_BASE_SIZE   = 8192;  // has to be a power of 2
++constexpr int PAWN_HISTORY_BASE_SIZE   = 1024; /* 改変: 百花棋譚 メモリー節約 */  // has to be a power of 2
+                                                 // 2の冪である必要がある。
+ constexpr int UINT_16_HISTORY_SIZE     = std::numeric_limits<u16>::max() + 1;
+ // correction historyのサイズ
+diff -ruN -x obj yane/source/main.cpp ph/main.cpp
+--- yane/source/main.cpp	2027-01-02 06:11:12.949059711 +0900
++++ ph/main.cpp	2027-01-02 06:18:41.063785346 +0900
+@@ -1,4 +1,4 @@
+-﻿#include <string>
++#include <string>
+ 
+ #include "attacks.h"
+ #include "bitboard.h"
+@@ -31,8 +31,16 @@
+ // ----------------------------------------
+ 
+ // C++のmain関数はグローバル名前空間に定義する必要がある。
++#if defined(__EMSCRIPTEN__)
++// 改変: 百花棋譚 — JSから評価関数を置いたあとに呼ぶ初期化
++#include <emscripten.h>
++extern "C" EMSCRIPTEN_KEEPALIVE int ph_init()
++{
++	static char a0[]="ph"; static char* argv[]={a0,nullptr}; int argc=1;
++#else
+ int main(int argc, char* argv[])
+ {
++#endif
+ 	// CommandLineにはglobal objectがあるので、これに設定しておく。
+ 	CommandLine::g.set_arg(argc, argv);
+ 
+diff -ruN -x obj yane/source/nnue/architectures/sfnn_network.h ph/nnue/architectures/sfnn_network.h
+--- yane/source/nnue/architectures/sfnn_network.h	2027-01-02 06:11:12.957565121 +0900
++++ ph/nnue/architectures/sfnn_network.h	2027-01-02 06:21:07.320130816 +0900
+@@ -164,7 +164,7 @@
+ 		return propagate_tail(buf);
+ 	}
+ 
+-#if defined(USE_AVX512)
++#if defined(USE_AVX512) || defined(__wasm_simd128__)
+ 	template <typename AccumulationType>
+ 	const OutputType* propagate_from_accumulator(const AccumulationType& accumulation,
+ 	                                           Color sideToMove,
+diff -ruN -x obj yane/source/nnue/layers/affine_transform_sparse_input.h ph/nnue/layers/affine_transform_sparse_input.h
+--- yane/source/nnue/layers/affine_transform_sparse_input.h	2027-01-02 06:11:12.959313188 +0900
++++ ph/nnue/layers/affine_transform_sparse_input.h	2027-01-02 06:31:44.202425753 +0900
+@@ -1,6 +1,9 @@
+ ﻿// Definition of layer AffineTransformSparseInput of NNUE evaluation function
+ // NNUE評価関数の層AffineTransformSparseInputの定義。入力をブロック単位の疎なデータとして扱う。
+ 
++#if defined(__wasm_simd128__)
++#include <wasm_simd128.h>
++#endif
+ #ifndef NNUE_LAYERS_AFFINE_TRANSFORM_SPARSE_INPUT_H_INCLUDED
+ #define NNUE_LAYERS_AFFINE_TRANSFORM_SPARSE_INPUT_H_INCLUDED
+ 
+@@ -194,6 +197,76 @@
+     }
+ #endif
+ 
++#if defined(__wasm_simd128__)
++        // 改変: 百花棋譚 — ブラウザ用。累積値の積・非ゼロ判定・第1層を1回の走査で済ませる。
++        // 積は 254*254 < 65536 なので下位16bitの掛け算で足り、上位の掛け算を使う元の式と同じ値になる。
++        // 入力は127以下なので、8bitの積2組の和が16bitからあふれることもない。結果はパソコン版と1の違いもない。
++        template <IndexType HalfDimensions, typename AccumulationType>
++        __attribute__((noinline)) void propagate_sfnn_from_accumulator(const AccumulationType& accumulation, Color sideToMove, OutputType* output) const {
++                static_assert(InputDimensions == HalfDimensions && OutputDimensions == 8 && (HalfDimensions / 2) % 16 == 0);
++                const v128_t zero = wasm_i16x8_const_splat(0);
++                v128_t a0 = zero, a1 = zero, a2 = zero, a3 = zero;
++                const Color side[2] = {sideToMove, ~sideToMove};
++                alignas(16) u32 tmp[HalfDimensions / 4]; u16 idx[HalfDimensions / 4 + 4]; u32 cnt = 0, k0 = 0; (void) tmp; (void) idx; (void) cnt; (void) k0;
++                const i8* w = reinterpret_cast<const i8*>(weights);
++                for (IndexType p = 0; p < 2; ++p) {
++                        const i16* x = &accumulation[side[p]][0][0];
++                        const i16* y = x + HalfDimensions / 2;
++                        for (IndexType c = 0; c < HalfDimensions / 2; c += 16, w += 16 * OutputDimensions) {
++                                const v128_t m = wasm_u8x16_const_splat(254);
++                                const v128_t u = wasm_u8x16_min(wasm_u8x16_narrow_i16x8(wasm_v128_load(x + c), wasm_v128_load(x + c + 8)), m);
++                                const v128_t v = wasm_u8x16_min(wasm_u8x16_narrow_i16x8(wasm_v128_load(y + c), wasm_v128_load(y + c + 8)), m);
++                                const v128_t t = wasm_u8x16_narrow_i16x8(wasm_u16x8_shr(wasm_u16x8_extmul_low_u8x16(u, v), 9),
++                                                                         wasm_u16x8_shr(wasm_u16x8_extmul_high_u8x16(u, v), 9));
++#if PH_NZ != 3
++                                if (!wasm_v128_any_true(t)) continue;
++#endif
++                                auto add = [&](v128_t in, const i8* q) __attribute__((always_inline)) {
++                                        const v128_t q0 = wasm_v128_load(q), q1 = wasm_v128_load(q + 16);
++                                        a0 = wasm_i32x4_add(a0, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_low_i8x16(in, q0)));
++                                        a1 = wasm_i32x4_add(a1, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_high_i8x16(in, q0)));
++                                        a2 = wasm_i32x4_add(a2, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_low_i8x16(in, q1)));
++                                        a3 = wasm_i32x4_add(a3, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_high_i8x16(in, q1)));
++                                };
++#if PH_NZ == 1
++                                const u32 b = wasm_i32x4_bitmask(wasm_i32x4_ne(t, zero));
++                                if (b & 1) add(wasm_i32x4_shuffle(t, t, 0, 0, 0, 0), w);
++                                if (b & 2) add(wasm_i32x4_shuffle(t, t, 1, 1, 1, 1), w + 32);
++                                if (b & 4) add(wasm_i32x4_shuffle(t, t, 2, 2, 2, 2), w + 64);
++                                if (b & 8) add(wasm_i32x4_shuffle(t, t, 3, 3, 3, 3), w + 96);
++#elif PH_NZ == 2
++                                add(wasm_i32x4_shuffle(t, t, 0, 0, 0, 0), w); add(wasm_i32x4_shuffle(t, t, 1, 1, 1, 1), w + 32);
++                                add(wasm_i32x4_shuffle(t, t, 2, 2, 2, 2), w + 64); add(wasm_i32x4_shuffle(t, t, 3, 3, 3, 3), w + 96);
++#else
++                                // 非ゼロの番号だけを集めておき、あとでまとめて計算する（分岐の予測外れを避ける）
++                                wasm_v128_store(tmp + k0, t);
++                                const u32 b = wasm_i32x4_bitmask(wasm_i32x4_ne(t, zero));
++                                idx[cnt] = u16(k0); cnt += b & 1; idx[cnt] = u16(k0 + 1); cnt += (b >> 1) & 1;
++                                idx[cnt] = u16(k0 + 2); cnt += (b >> 2) & 1; idx[cnt] = u16(k0 + 3); cnt += b >> 3; k0 += 4;
++#endif
++                        }
++                }
++#if PH_NZ == 3
++                const i8* w0 = reinterpret_cast<const i8*>(weights);
++                for (u32 n = 0; n < cnt; ++n) {
++                        const v128_t in = wasm_v128_load32_splat(tmp + idx[n]);
++                        const i8* q = w0 + 32 * usize(idx[n]);
++                        const v128_t q0 = wasm_v128_load(q), q1 = wasm_v128_load(q + 16);
++                        a0 = wasm_i32x4_add(a0, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_low_i8x16(in, q0)));
++                        a1 = wasm_i32x4_add(a1, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_high_i8x16(in, q0)));
++                        a2 = wasm_i32x4_add(a2, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_low_i8x16(in, q1)));
++                        a3 = wasm_i32x4_add(a3, wasm_i32x4_extadd_pairwise_i16x8(wasm_i16x8_extmul_high_i8x16(in, q1)));
++                }
++#endif
++                auto join = [&](v128_t l, v128_t h, const void* b) __attribute__((always_inline)) {
++                        return wasm_i32x4_add(wasm_v128_load(b), wasm_i32x4_add(wasm_i32x4_shuffle(l, h, 0, 2, 4, 6), wasm_i32x4_shuffle(l, h, 1, 3, 5, 7)));
++                };
++                wasm_v128_store(output, join(a0, a1, biases));
++                wasm_v128_store(output + 4, join(a2, a3, biases + 4));
++                for (IndexType o = OutputDimensions; o < PaddedOutputDimensions; ++o) output[o] = OutputType{};
++        }
++#endif
++
+ #if !STOCKFISH
+ #if defined(USE_AVX512)
+         // Fused EWM + sparse affine for 16 outputs (H1=15 with shortcut or H1=16).
+diff -ruN -x obj yane/source/nnue/network.cpp ph/nnue/network.cpp
+--- yane/source/nnue/network.cpp	2027-01-02 06:11:12.959313188 +0900
++++ ph/nnue/network.cpp	2027-01-02 06:21:07.319314143 +0900
+@@ -1,4 +1,4 @@
+-﻿// NNUE/SFNNネットワークの読み込み・計算・共有に関するコード
++// NNUE/SFNNネットワークの読み込み・計算・共有に関するコード
+ 
+ #include "network.h"
+ 
+@@ -1215,7 +1215,7 @@
+         alignas(CacheLineSize) char buffer[NetworkArchitecture::BufferSize];
+ #if defined(EVAL_SFNN)
+         const auto bucket = stack_index_for_nnue(pos, network, state);
+-#if defined(USE_AVX512) && defined(NNUE_HAS_SFNN_ACCUMULATOR_PROPAGATE)
++#if (defined(USE_AVX512) && defined(NNUE_HAS_SFNN_ACCUMULATOR_PROPAGATE)) || defined(__wasm_simd128__)
+         auto& accumulator = accumulator_of(state);
+         network.featureTransformer.ensure_accumulator(pos, refresh, state, refreshTable);
+         const auto output = network.network[bucket].propagate_from_accumulator(
+diff -ruN -x obj yane/source/nnue/nnue_feature_transformer.h ph/nnue/nnue_feature_transformer.h
+--- yane/source/nnue/nnue_feature_transformer.h	2027-01-02 06:11:12.959313188 +0900
++++ ph/nnue/nnue_feature_transformer.h	2027-01-02 06:25:19.578198415 +0900
+@@ -1,6 +1,9 @@
+-﻿// A class that converts the input features of the NNUE evaluation function
++// A class that converts the input features of the NNUE evaluation function
+ // NNUE評価関数の入力特徴量の変換を行うクラス
+ 
++#if defined(__wasm_simd128__)
++#include <wasm_simd128.h>
++#endif
+ #ifndef NNUE_FEATURE_TRANSFORMER_H_INCLUDED
+ #define NNUE_FEATURE_TRANSFORMER_H_INCLUDED
+ 
+@@ -428,6 +431,12 @@
+         for (const Color c : COLOR) {
+             const auto* source = accumulator_of(ancestor).accumulation[c][0];
+             auto* destination = accumulator.accumulation[c][0];
++#if defined(__wasm_simd128__)
++            if constexpr (!Packed) {
++                update_accumulator_wasm(source, destination, removed[c].data(), removedCount[c], added[c].data(), addedCount[c]);
++                continue;
++            }
++#endif
+ #if defined(VECTOR)
+             update_accumulator_tiled<Packed>(source, destination, [&](vec_t* acc, IndexType offset) {
+                 for (int i = 0; i < removedCount[c]; ++i) sub_weight_from_tile<Packed>(acc, removed[c][i], offset);
+@@ -1374,6 +1383,35 @@
+ 	}
+ #endif
+ 
++#if defined(__wasm_simd128__)
++	// 改変: 百花棋譚 — ブラウザ用の差分計算。レジスターを使い切らない短い1本の繰り返しにする。
++	void update_accumulator_wasm(const BiasType* src, BiasType* dst, const IndexType* rem, int nr,
++	                             const IndexType* ad, int na) const {
++		const BiasType* in = src;
++		auto col = [&](IndexType i) { return &weights[usize(HalfDimensions) * i]; };
++		while (nr > 0 || na > 0) {
++			const int a = na < 2 ? na : 2, r = nr < 2 ? nr : 2;
++			const auto *a0 = a > 0 ? col(ad[0]) : nullptr, *a1 = a > 1 ? col(ad[1]) : nullptr;
++			const auto *r0 = r > 0 ? col(rem[0]) : nullptr, *r1 = r > 1 ? col(rem[1]) : nullptr;
++#define PH_L(p) wasm_v128_load((p) + j)
++#define PH_RUN(e0, e1) for (IndexType j = 0; j < HalfDimensions; j += 16) { \
++		v128_t u, v; { u = e0; } j += 8; { v = e0; } j -= 8; wasm_v128_store(dst + j, u); wasm_v128_store(dst + j + 8, v); }
++			if (a == 1 && r == 1) { PH_RUN(wasm_i16x8_add(PH_L(in), wasm_i16x8_sub(PH_L(a0), PH_L(r0))), 0) }
++			else if (a == 2 && r == 2) { PH_RUN(wasm_i16x8_add(wasm_i16x8_add(PH_L(in), wasm_i16x8_sub(PH_L(a0), PH_L(r0))), wasm_i16x8_sub(PH_L(a1), PH_L(r1))), 0) }
++			else if (a == 1 && r == 2) { PH_RUN(wasm_i16x8_sub(wasm_i16x8_add(PH_L(in), wasm_i16x8_sub(PH_L(a0), PH_L(r0))), PH_L(r1)), 0) }
++			else if (a == 2 && r == 1) { PH_RUN(wasm_i16x8_add(wasm_i16x8_add(PH_L(in), wasm_i16x8_sub(PH_L(a0), PH_L(r0))), PH_L(a1)), 0) }
++			else if (a == 2) { PH_RUN(wasm_i16x8_add(wasm_i16x8_add(PH_L(in), PH_L(a0)), PH_L(a1)), 0) }
++			else if (r == 2) { PH_RUN(wasm_i16x8_sub(wasm_i16x8_sub(PH_L(in), PH_L(r0)), PH_L(r1)), 0) }
++			else if (a == 1) { PH_RUN(wasm_i16x8_add(PH_L(in), PH_L(a0)), 0) }
++			else { PH_RUN(wasm_i16x8_sub(PH_L(in), PH_L(r0)), 0) }
++#undef PH_RUN
++#undef PH_L
++			ad += a; na -= a; rem += r; nr -= r; in = dst;
++		}
++		if (in == src && src != dst) std::memcpy(dst, src, sizeof(BiasType) * HalfDimensions);
++	}
++#endif
++
+ 	template <bool Packed, typename ApplyChanges>
+ 	void update_accumulator_tiled(
+ 		const BiasType* source, BiasType* destination,
+@@ -2104,6 +2142,14 @@
+ 								add_weight_to_tile<Packed>(acc, index, tile_offset);
+ 						});
+ 				} else {
++#if defined(__wasm_simd128__)
++					if constexpr (!Packed) {
++						update_accumulator_wasm(prev_accumulator.accumulation[perspective][i], current,
++							removed_indices[perspective].begin(), int(removed_indices[perspective].size()),
++							added_indices[perspective].begin(), int(added_indices[perspective].size()));
++						continue;
++					}
++#endif
+ #if defined(NNUE_FT_SPECIALIZED) || defined(NNUE_FT_PACKED8)
+ #if defined(NNUE_FT_PACKED8) && !defined(NNUE_FT_SPECIALIZED)
+ 					if constexpr (Packed) {
+diff -ruN -x obj yane/source/thread.cpp ph/thread.cpp
+--- yane/source/thread.cpp	2027-01-02 06:11:12.964627496 +0900
++++ ph/thread.cpp	2027-01-02 06:17:29.605766400 +0900
+@@ -1,4 +1,5 @@
+-﻿#include "config.h"
++// 改変: 百花棋譚 — スマホのブラウザで、共有メモリーを使わず1スレッドで動くように、仕事をその場で実行する
++#include "config.h"
+ #if defined(YANEURAOU_ENGINE)
+ #include "thread.h"
+ 
+@@ -47,14 +48,7 @@
+     idx(n),
+     idxInNuma(numaN),
+     totalNuma(totalNumaCount),
+-    stdThread(
+-      create_native_thread(NativeThreadOptions{}.setLargeStack(true), &Thread::idle_loop, this)) {
+-
+-    if (!stdThread.joinable())
+-    {
+-        std::cerr << "Failed to create search thread\n";
+-        std::exit(EXIT_FAILURE);
+-    }
++    stdThread() {
+ 
+ #if !STOCKFISH
+ #if defined(__EMSCRIPTEN__)
+@@ -102,16 +96,7 @@
+ // 終了するのを待ちます。
+ // スレッドはすでに待機状態にある必要があります。
+ 
+-Thread::~Thread() {
+-
+-    // 探索またはカスタムジョブが未完了の間はスレッドオブジェクトを解体しない。
+-    assert(!searching);
+-
+-    // 待機状態なので、exitフラグをセットしてスレッドを起こせば終了する。
+-    exit = true;
+-    start_searching();
+-    stdThread.join();
+-}
++Thread::~Thread() {}
+ 
+ // Wakes up the thread that will start the search
+ // 探索を開始するスレッドを起こします
+@@ -132,24 +117,12 @@
+ // Blocks on the condition variable until the thread has finished searching
+ // 条件変数でブロックし、探索またはカスタムジョブの完了を待つ。
+ 
+-void Thread::wait_for_search_finished() {
+-
+-    std::unique_lock<std::mutex> lk(mutex);
+-    cv.wait(lk, [&] { return !searching; });
+-}
++void Thread::wait_for_search_finished() {}
+ 
+ // Launching a function in the thread
+ // スレッド内で関数を実行します
+ 
+-void Thread::run_custom_job(std::function<void()> f) {
+-    {
+-        std::unique_lock<std::mutex> lk(mutex);
+-        cv.wait(lk, [&] { return !searching; });
+-        jobFunc   = std::move(f);
+-        searching = true;
+-    }
+-    cv.notify_one();
+-}
++void Thread::run_custom_job(std::function<void()> f) { f(); }
+ 
+ void Thread::ensure_network_replicated() {
+     worker->ensure_network_replicated();
+@@ -161,28 +134,7 @@
+ // スレッドに処理すべき仕事がないとき、ここで待機状態（パーク）になり、
+ // 条件変数でブロックされます。
+ 
+-void Thread::idle_loop() {
+-    while (true)
+-    {
+-        std::unique_lock<std::mutex> lk(mutex);
+-        searching = false;
+-        cv.notify_one();  // Wake up anyone waiting for search finished
+-                          // 探索またはカスタムジョブの完了を待つスレッドを1つ起こす。
+-
+-        cv.wait(lk, [&] { return searching; });
+-
+-        if (exit)
+-            return;
+-
+-        std::function<void()> job = std::move(jobFunc);
+-        jobFunc                   = nullptr;
+-
+-        lk.unlock();
+-
+-        if (job)
+-            job();
+-    }
+-}
++void Thread::idle_loop() {}
+ 
+ 
+ Search::SearchManager* ThreadPool::main_manager() { return main_thread()->worker->main_manager(); }

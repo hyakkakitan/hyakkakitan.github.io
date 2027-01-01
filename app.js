@@ -107,6 +107,20 @@ async function boot(){if(booting||S.ok)return;booting=true;try{
   get('saishin.json',1).then(t=>{SAI=JSON.parse(t);}).catch(()=>{});
   S.ok=true;ttlOk();SND.tpre();if(AG.run)ksGo();if(isN(D.cur))nResume();draw();unsp();if(D.cur){D.cur.an=D.cur.an||[];D.cur.seed=D.cur.seed||1;aiTurn();}pump();}catch(e){bootFail(e);}booting=false;}
 const LG=(p,mv=[])=>{L.set(p,mv);return L.legal();};
+/* ---------- 深読み係（新しいエンジン） ---------- 感想戦を開いたときだけ読み込み、使わなくなったら片づけて電池とメモリーを空ける */
+const NE={w:null,ok:0,bad:0,q:[],busy:null,t:0};
+// 評価値を、今までのエンジンの目盛りに合わせる（同じ局面365個で比べた値）
+const neSc=v=>{const a=Math.abs(v),X=[0,1000,1400,1700,2100],Y=[0,520,930,1700,2760];let i=1;while(i<4&&a>X[i])i++;const y=a>2100?2760+(a-2100)*1.5:Y[i-1]+(a-X[i-1])*(Y[i]-Y[i-1])/(X[i]-X[i-1]);return Math.sign(v)*Math.round(Math.min(y,20000));};
+function neOff(){clearTimeout(NE.t);if(NE.w)NE.w.terminate();const a=[NE.busy,...NE.q];NE.w=null;NE.ok=0;NE.busy=null;NE.q=[];for(const j of a)j&&j.ok(null);}
+function neOn(){if(NE.w||NE.bad>1||typeof Worker=='undefined')return;try{const w=NE.w=new Worker('ph-w.js');w.onmessage=e=>{if(NE.w!==w)return;const d=e.data;if(d.ready){NE.ok=1;neNext();return;}if(d.err){NE.bad++;neOff();return;}const b=NE.busy;NE.busy=null;if(b)b.ok(d.r);neNext();};w.onerror=()=>{if(NE.w===w){NE.bad++;neOff();}};w.postMessage({init:1});}catch(e){NE.bad++;NE.w=null;}}
+function neNext(){clearTimeout(NE.t);if(!NE.ok||NE.busy)return;const j=NE.q.shift();if(!j){NE.t=setTimeout(neOff,75000);return;}NE.busy=j;NE.w.postMessage(j.d);}
+// 候補手を読む。使えないときは null（呼んだ側が今までのエンジンで読む）
+async function neAn(p0,mv,n,k){if(NE.bad>1)return null;neOn();if(!NE.w)return null;let p=p0,m=mv;if(mv[0]>=32768){p=posAt(mv.slice(0,1));m=mv.slice(1);}
+ {const z=p.clone();z.s^=1;if(z.check())return null;}/* あり得ない局面は読ませない */
+ const r=await new Promise(ok=>{NE.q.push({d:{s:p.sfen(),m:m.map(usi),n,k},ok});neNext();});if(!r||!r.length)return null;
+ return r.map(x=>{const t=parseInt(x.v.replace(/[-+]/,''))||1;return{m:unusi(x.pv[0]),sc:x.mate?(x.v[0]=='-'?-1:1)*(32000-t):neSc(+x.v),pv:x.pv.map(unusi)};}).sort((a,b)=>b.sc-a.sc);}
+// 1手の評価（指したあとを相手から読んで裏返す）
+async function neMv(p0,mv,m,n){const r=await neAn(p0,[...mv,m],n,1);return r?-r[0].sc:null;}
 /* ---------- 状態 ---------- */
 let PB={mate:[],tac:[]},JO=[],JP=null,IMA=null;
 const S={dt:'q',mt:'dan',view:'play',ok:false,sel:null,pos:P0,flip:0,on:null,last:null,mk:[],arr:[],bd:null,rt:'kai',va:null,vs:null,pm:'ai',g:null,i:0,br:[],quiz:null,q:null,ses:null};
@@ -413,7 +427,7 @@ const stT=l=>{l=Math.max(0,Math.min(14,l));const i=Math.floor(l),t=l-i;return ST
 const stN=l=>l<8?9000:l<11?16000:26000;
 // L: [[手,評価,..]] U: 選びやすさ R: chk の結果 g: [これまでの損, 手数]。戻り値は L の番号
 function stPick(L,U,K,R,g,lv,rnd){const T=stT(lv),b=Math.max(R.A0[0]?.sc??-99999,...K.map(k=>R.o[L[k][0]])),q=wp(b),on=q>.06&&q<.94,d=Math.max(-4,Math.min(4,(g[0]-T*g[1])/T));const S=K.map(k=>[k,Math.max(0,q-wp(R.o[L[k][0]])),U[k]]),cap=T*(d>2?3:d>0?4:5);let C=on?S.filter(x=>x[1]<=cap):S;if(!C.length)C=[S.slice().sort((x,y)=>x[1]-y[1])[0]];const w=C.map(x=>x[2]-(on?x[1]/T*(.25+.3*d):0)),mx=Math.max(...w),e=w.map(x=>Math.exp(x-mx));let x=rnd*e.reduce((s,y)=>s+y,0),k=0;for(let i=0;i<e.length;i++){k=i;if((x-=e[i])<0)break;}if(on){g[0]+=C[k][1];g[1]++;}return C[k][0];}
-async function aiTurn(){const c=D.cur;if(!c||S.warn||isP(c))return;const p=posAt(c.mv);if(p.s==c.me)return;const g=gen,t0=performance.now();S.md=(c.ew??.5)<.3?'sweat':'think';if(c.mv.length<2&&!c.hi&&!c.test){c.hi=1;mood('fun',pickS('hello'));}draw();
+async function aiTurn(){if(NE.w&&!NE.busy&&!NE.q.length)neOff();const c=D.cur;if(!c||S.warn||isP(c))return;const p=posAt(c.mv);if(p.s==c.me)return;const g=gen,t0=performance.now();S.md=(c.ew??.5)<.3?'sweat':'think';if(c.mv.length<2&&!c.hi&&!c.test){c.hi=1;mood('fun',pickS('hello'));}draw();
  if(declare(p,p.s)){finish(-1,'入玉宣言');return;}
  let mv=null,sc=0,bs=0;if(!JD&&!c.test&&c.lv>=4.5&&c.mv.length<60){await Promise.race([loadJD(),wait(1500)]);if(g!=gen||D.cur!==c)return;}
  // 棋風: 得意戦法に組み、候補手の中から棋風に合う手を選ぶ。測定局では使わない
@@ -558,6 +572,7 @@ function sideSum(g,c){const ph=[[0,0],[0,0],[0,0]],bad=[];let good=0,tp=0,tn=0;
 // 棋力の見積もりに使う記録(kf)を作る。残っている解析から作れるので、前の対局の分も空いた時間に作る
 const krOk=g=>g&&!g.kf&&g.kf!==0&&!g.nostat&&!g.help&&g.me!=null&&g.mv?.length>=16&&g.an?.length>=g.mv.length;
 async function krDo(g){if(!krOk(g)||!Wk.h)return;let k=0;try{const P=await W[1].run('lps',[P0,g.mv,g.me,KRL],2);if(P){const r=krRows(g.mv,i=>g.an[i],i=>P[i],g.me,g.from||0,(g.gd||[]).reduce((o,[n,l])=>(o[n]=Math.max(o[n]||0,l),o),{}));k=r.length>=6?krSum(r):0;}}catch(e){}g.kf=k;}
+async function neBad(g,i){if(D.cur)return true;const mv=g.mv.slice(0,i),a=await neAn(P0,mv,60000,1);if(!a)return true;if(a[0].m==g.mv[i])return false;const b=await neMv(P0,mv,g.mv[i],60000);return b==null||wp(a[0].sc)-wp(b)>=.07;}
 async function summarize(g){ // 怪しい手だけ深く読み直してから集計する
  const both=g.src=='pvp',ps=[];for(let i=g.from||0;i<g.mv.length;i++)if((both||(i&1)==g.me)&&lossAt(g,i)>=.045)ps.push(i);
  for(const i of ps){if(D.cur&&D.cur.an.filter(Boolean).length<=D.cur.mv.length)return pauseSum();await factsAt(g,i);if(S.g===g&&S.view=='review')prog('大事な局面を深く読んでいます');}
@@ -565,7 +580,7 @@ async function summarize(g){ // 怪しい手だけ深く読み直してから集
  const p=D.prof,{n,ls,bad}=g.sum,first=!g.old,st=!g.nostat;g.old=1;
  if(st){if(first){const tg={};for(const[,l,t]of bad)tg[t]=(tg[t]||0)+l;for(const k in tg)p.tags[k]=+(((p.tags[k]||0)*.93)+tg[k]).toFixed(3);}
   if(n>=12&&ls!=null){const v=lossLv(ls);g.sum.x=+v.toFixed(2);}
-  for(const[i,l,t]of bad.slice(0,4))if(l>=.09&&(!g.an[i]?.[1]||wp(g.an[i][0][1])-wp(g.an[i][1][1])>=.04)){const id=g.id+'-'+i;if(!D.cards.some(c=>c.id==id)){const c={id,k:'my',sf:posAt(g.mv,i).sfen(),pv:i?g.mv[i-1]:null,pc:pcapAt(g.mv,i),ply:i,was:g.mv[i],tag:t,g:g.id,box:0,due:day()};D.cards.push(c);save('c'+id,c);}}}
+  for(const[i,l,t]of bad.slice(0,4))if(l>=.09&&await neBad(g,i)&&(!g.an[i]?.[1]||wp(g.an[i][0][1])-wp(g.an[i][1][1])>=.04)){const id=g.id+'-'+i;if(!D.cards.some(c=>c.id==id)){const c={id,k:'my',sf:posAt(g.mv,i).sfen(),pv:i?g.mv[i-1]:null,pc:pcapAt(g.mv,i),ply:i,was:g.mv[i],tag:t,g:g.id,box:0,due:day()};D.cards.push(c);save('c'+id,c);}}}
  checkAw();save('prof',p);save('g'+g.id,g);if(S.g===g&&S.view=='review'){KN=null;draw();}else badge();twPend(g);if(S.view=='play'&&!D.cur&&S.res?.id==g.id&&!$('#rs')){S.res.s=`${g.hc?hcN(g.hc)+'　':''}${g.mv.length-(g.hc?1:0)}手。解析が済みました。`;draw();}}
 const pauseSum=()=>new Promise(r=>setTimeout(r,400));
 /* ---------- 感想戦 ---------- */
@@ -830,13 +845,13 @@ function knCand(){const g=kg(),C=CDC.get(knKey());let L=KN.fz||(KN.v.length?C?.L
  else{const pl=g.mv[KN.p]??null;o=L.slice(0,3).map((l,i)=>({...l,n:i+1,me:l.m===pl}));if(pl!=null&&!o.some(l=>l.me)){const a=g.an[KN.p+1],sc=L.find(l=>l.m===pl)?.sc??C?.ps??(a?.[0]?-a[0][1]:null);if(sc!=null){if(o.length>2)o.pop();o.push({m:pl,sc,pv:[pl,...(a?.[0]?.[2]||[])],n:0,me:1});}}const y=KN.my[KN.p];if(y&&!o.some(l=>l.m==y.m))o.push({...y,n:-1});}
  return o.map(l=>({...l,d:Math.max(0,wp(top)-wp(l.sc))}));}
 // 候補手をいつもの深さで出したあと、もう1つの計算係で 100万→250万→500万局面と深める。局面を動かすか、落ち着いたら止める
-const dpOn=()=>D.prof.set.deep!==false,DPN=[1000000,2500000,5000000],dpT=n=>n>=1e4?Math.round(n/1e4)+'万':n;let dpRun=0;
+const dpOn=()=>D.prof.set.deep!==false,DPN=[150000,500000,1200000],dpT=n=>n>=1e4?Math.round(n/1e4)+'万':n;let dpRun=0;
 async function knDeep(){if(dpRun||!dpOn()||!KN||!kkOn()||document.hidden)return;const g=kg(),kR0=kR(),k=knKey(),c=CDC.get(k),v=KN.v.length,mv=knMv(),pl=v?null:g.mv[KN.p]??null;if(!c||!c.L.length||c.st||c.L.length&&isMate(c.L[0].sc)&&c.n)return;const n=DPN[c.di||0];if(!n)return;dpRun=1;let ok=0;
- try{const L=await W[0].run('an',[kR0,mv,n,5],3),cur=()=>KN&&kg()===g&&kkOn()&&knKey()==k;if(L.length){let ps=c.ps;if(pl!=null&&!L.some(l=>l.m==pl)&&cur()){const o=await W[0].run('chk',[kR0,mv,[pl],Math.round(n/3)],3);ps=o.o[pl]??ps;}const same=c.n&&L.slice(0,3).every((l,i)=>c.L[i]?.m==l.m&&Math.abs(wp(l.sc)-wp(c.L[i].sc))<.015),di=(c.di||0)+1;CDC.set(k,{L:L.map(l=>({m:l.m,sc:l.sc,pv:l.pv})),ps,n,di,st:same||di>=DPN.length?1:0});ok=1;if(cur()&&dpOn())draw();}}catch(e){}finally{dpRun=0;}
+ try{let L=await neAn(kR0,mv,n,5);const ne=!!L;if(!ne)L=await W[0].run('an',[kR0,mv,n*5,5],3);const cur=()=>KN&&kg()===g&&kkOn()&&knKey()==k;if(L.length){let ps=c.ps;if(pl!=null&&!L.some(l=>l.m==pl)&&cur()){ps=(ne?await neMv(kR0,mv,pl,Math.round(n/3)):(await W[0].run('chk',[kR0,mv,[pl],Math.round(n*5/3)],3)).o[pl])??ps;}const same=c.n&&L.slice(0,3).every((l,i)=>c.L[i]?.m==l.m&&Math.abs(wp(l.sc)-wp(c.L[i].sc))<.015),di=(c.di||0)+1;CDC.set(k,{L:L.map(l=>({m:l.m,sc:l.sc,pv:l.pv})),ps,n,di,st:same||di>=DPN.length?1:0});ok=1;if(cur()&&dpOn())draw();}}catch(e){}finally{dpRun=0;}
  if(ok&&KN&&kkOn())knDeep();}
 const dpBtn=()=>{const c=CDC.get(knKey()),on=dpOn();return`<button type="button" class="dpb" data-a="dp" aria-pressed="${on}" aria-label="深く読む"><b>深読み</b><small>${on?c?.n?`${dpT(c.n)}${c.st?'':'…'}`:'読み中':'切'}</small></button>`;};
 ACT.dp=()=>{D.prof.set.deep=!dpOn();save('prof',D.prof);draw();};
-async function knLoad(){const g=kg(),kR0=kR(),k=knKey(),v=[...KN.v],mv=knMv(),pl=v.length?null:g.mv[KN.p]??null;if(CDC.has(k)||cdRun)return;cdRun=k;try{const L=await W[1].run('an',[kR0,mv,v.length?220000:380000,5],9);let ps=null;if(pl!=null&&!L.some(l=>l.m==pl)){const o=await W[1].run('chk',[kR0,mv,[pl],250000],9);ps=o.o[pl];}CDC.set(k,{L:L.map(l=>({m:l.m,sc:l.sc,pv:l.pv})),ps});if(CDC.size>90)CDC.delete(CDC.keys().next().value);
+async function knLoad(){const g=kg(),kR0=kR(),k=knKey(),v=[...KN.v],mv=knMv(),pl=v.length?null:g.mv[KN.p]??null;if(CDC.has(k)||cdRun)return;cdRun=k;try{neOn();let L=NE.ok?await neAn(kR0,mv,60000,5):null;const ne=!!L;if(!ne)L=await W[1].run('an',[kR0,mv,v.length?220000:380000,5],9);let ps=null;if(pl!=null&&!L.some(l=>l.m==pl)){ps=ne?await neMv(kR0,mv,pl,40000):null;if(ps==null)ps=(await W[1].run('chk',[kR0,mv,[pl],250000],9)).o[pl];}CDC.set(k,{L:L.map(l=>({m:l.m,sc:l.sc,pv:l.pv})),ps});if(CDC.size>90)CDC.delete(CDC.keys().next().value);
  if(v.length==1&&KN&&kg()===g&&!knB().slice(0,3).some(l=>l.m==v[0]))KN.my[mv.length-1]={m:v[0],sc:L.length?-L[0].sc:31999,pv:[v[0],...(L[0]?.pv||[])]};}catch(e){}finally{cdRun='';}
  if(!KN||kg()!==g||!kkOn())return;if(knKey()==k)knHit();if(!CDC.has(knKey())&&knOpen())knLoad();if(knKey()==k)draw();}
 // 最初の1手が、実戦より良かったか
@@ -1714,7 +1729,7 @@ ${sndSet()}<section><h3>対局のしやすさ</h3><label class="sw"><input type=
 <label>今のあなたと互角なLv（自動で変わります）<select id="fxlv">${RANK.map((t,i)=>`<option value="${i}"${Math.round(clamp(p.x??3,0,MAXL))==i?' selected':''}>${t}</option>`).join('')}</select></label></section>
 <section><h3>感想戦</h3><label class="sw"><input type="checkbox" id="fqz"${s.qz===false?'':' checked'}>要点では、答えを見る前に自分で考える</label></section>
 <section><details class="gp hsd" id="hs"${S.hs?' open':''}><summary>ホーム画面に追加する方法</summary>${hsSec()}</details></section>${mvSec()}${rsSec()}<section><h3>使い方</h3>${GUIDE}</section>
-<section><h3>保存とデータ</h3><p class="sub"><span id="smsg">${syncMsg}</span></p>${note('使っている素材と利用条件',`<p class="sub">エンジンは自作で、局面の評価に「水匠petite」（たややん＠水匠さん作、やねうら王 WASM版に同梱、GPLv3）を使っています。このページのプログラムも同じGPLv3です。<a href="engine-source.txt" target="_blank">エンジンのソースコード</a>、<a href="license-gpl3.txt" target="_blank">GPLv3の全文</a></p><p class="sub">「人らしい」AIは、GitHubで公開されている将棋倶楽部24の棋譜（tama4649/18gou_kifu）約8万7千局の、人間側の手から学習しました。棋譜そのものや対局者名は入れていません。詰将棋の約1,080問は、この棋譜の終盤の局面からエンジンで探し、1問ずつ正解を確かめて選びました。</p><p class="sub">キャラクター、衣装、背景、駒と盤、アイコンの絵は、GoogleのAI（Gemini）で生成し、このアプリのために整えたものです。登場する人物は、すべて架空です。曲は、このアプリのために作りました。キャラクターの声も、GoogleのAIの読み上げで作ったものです。</p><p class="sub">駒音は ShogiHome の録音です（© 2022 Kubo Ryosuke、<a href="license-shogihome.txt" target="_blank">MIT License</a>）。BGMの楽器の音は <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank">FluidR3 GM</a>（CC BY 3.0）です。文字は Yuji Boku などのフォント（SIL Open Font License）を使っています。「将棋ウォーズ」などの名前は、段位の目安を説明するために使っています。</p><p class="sub"><a href="https://github.com/mizar/YaneuraOu.wasm">評価関数の配布元</a></p>`)}</section>
+<section><h3>保存とデータ</h3><p class="sub"><span id="smsg">${syncMsg}</span></p>${note('使っている素材と利用条件',`<p class="sub">感想戦の深読みには、「やねうら王」（やねうらおさんほか、GPLv3）の探索部をスマホ向けに直したものと、評価関数「つようら王11mini」（やねうら王プロジェクト、<a href="ph-nn-license.txt" target="_blank">MIT License</a>）を使っています。<a href="ph-source.txt" target="_blank">直した所とソースコード</a>。対局と棋力の測定のエンジンは自作で、局面の評価に「水匠petite」（たややん＠水匠さん作、やねうら王 WASM版に同梱、GPLv3）を使っています。このページのプログラムも同じGPLv3です。<a href="engine-source.txt" target="_blank">エンジンのソースコード</a>、<a href="license-gpl3.txt" target="_blank">GPLv3の全文</a></p><p class="sub">「人らしい」AIは、GitHubで公開されている将棋倶楽部24の棋譜（tama4649/18gou_kifu）約8万7千局の、人間側の手から学習しました。棋譜そのものや対局者名は入れていません。詰将棋の約1,080問は、この棋譜の終盤の局面からエンジンで探し、1問ずつ正解を確かめて選びました。</p><p class="sub">キャラクター、衣装、背景、駒と盤、アイコンの絵は、GoogleのAI（Gemini）で生成し、このアプリのために整えたものです。登場する人物は、すべて架空です。曲は、このアプリのために作りました。キャラクターの声も、GoogleのAIの読み上げで作ったものです。</p><p class="sub">駒音は ShogiHome の録音です（© 2022 Kubo Ryosuke、<a href="license-shogihome.txt" target="_blank">MIT License</a>）。BGMの楽器の音は <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank">FluidR3 GM</a>（CC BY 3.0）です。文字は Yuji Boku などのフォント（SIL Open Font License）を使っています。「将棋ウォーズ」などの名前は、段位の目安を説明するために使っています。</p><p class="sub"><a href="https://github.com/mizar/YaneuraOu.wasm">評価関数の配布元</a></p>`)}</section>
 ${btn('back2','設定を閉じる','p wide')}`);}
 ACT.back2=()=>go(S.pv&&S.pv!='set'?S.pv:'play');
 const fold=(t,h)=>`<details class="mef"><summary>${t}</summary><div>${h}</div></details>`;
