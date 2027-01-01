@@ -408,7 +408,7 @@ const ptB=id=>PTY[id]?`<i class="pt p${PTY[id]}">${ptN(id)}</i>`:'';
 const oppId=c=>c?.ds&&dsOf(c.ds)?c.ds:CH[D.prof.set.chr]?chr():chr();
 function aiBook(c,p){const id=oppId(c),ai=c.me^1,f=isFuri(p,c.me),n=c.mv.length;if(!c.bk||f&&!c.bf&&n<24&&!isFuri(p,ai)&&!(c.bk in(REP[id]||REP.a).f)){const H=D.games.filter(g=>g.src=='ai'&&!g.nostat&&!g.test&&(c.ds?g.ds==c.ds:!g.ds&&g.chr==id)&&lbkOf(g)).slice(-4).reverse().map(g=>({k:lbkOf(g),res:g.res}));c.bf=f?1:0;c.bk=repPick(id,f,lnOn()?lstat(D.games.slice(-80)):{},H);}/* 駒の配置で組めなくなった戦法は、組めるものに替える */return c.bk=openPlan(c.bk,p,ai,id,f,n);}
 // 強さの波をおさえる: 候補手を深く読み直し、そのLv.らしくない大悪手を外す。1局を通した損が、そのLv.の平均に近づくように手を選ぶ
-const STL=[.055,.055,.055,.055,.055,.049,.042,.036,.029,.0275,.0265,.0255,.024,.0222,.0165];
+const STL=[.055,.055,.055,.055,.055,.049,.042,.036,.029,.0275,.0265,.0255,.0245,.0235,.017];
 const stT=l=>{l=Math.max(0,Math.min(14,l));const i=Math.floor(l),t=l-i;return STL[i]+((STL[i+1]??STL[i])-STL[i])*t;};
 const stN=l=>l<8?9000:l<11?16000:26000;
 // L: [[手,評価,..]] U: 選びやすさ R: chk の結果 g: [これまでの損, 手数]。戻り値は L の番号
