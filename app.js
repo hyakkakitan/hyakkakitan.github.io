@@ -412,7 +412,7 @@ async function userMove(m,ok){const c=D.cur,g=gen,before=c.mv.slice(),n0=before.
 ACT.back=()=>{const c=D.cur;c.mv=S.warn.before;(c.gd=c.gd||[]).push([c.mv.length,+S.warn.l.toFixed(3)]);c.an=c.an.slice(0,c.mv.length+1);S.warn=null;draw();};ACT.force=()=>{S.warn=null;commit();};
 function pcapAt(mv,n=mv.length){if(!n)return 0;return posAt(mv,n-1).b[TO(mv[n-1])];}
 function commit(){save();if(isN(D.cur))N.game?.send();fxAt(D.cur.mv,D.cur.me);if(!over())aiTurn();else return;draw();pump();}
-function over(){const c=D.cur,p=posAt(c.mv);if(!LG(P0,c.mv).length){finish(p.s==c.me?-1:1,'詰み');return true;}L.set(P0,c.mv);const r=L.e.repcount();if((r&15)>=4){if(r&16)finish(p.s==c.me?1:-1,'反則負け（連続王手の千日手）');else if(r&32)finish(p.s==c.me?-1:1,'反則負け（連続王手の千日手）');else finish(0,'千日手');return true;}if(c.mv.length>=400){finish(0,'持将棋');return true;}return false;}
+function over(){const c=D.cur,p=posAt(c.mv);if(!LG(P0,c.mv).length){finish(p.s==c.me?-1:1,'詰み');return true;}L.set(P0,c.mv);const r=L.e.repcount();if((r&15)>=4){if(r&48)finish((r&32?p.s:p.s^1)==c.me?1:-1,'反則（連続王手の千日手）');else finish(0,'千日手');return true;}if(c.mv.length>=400){finish(0,'持将棋');return true;}return false;}
 // 対局からの学習（learn.js）。解析の済んだ対局が増えたら覚え直す
 const lnOn=()=>D.prof.set.learn!==false;let lmC=null;
 function lmem(){const G=D.games,k=G.length+'|'+G.filter(g=>g.done).length+'|'+(G.at(-1)?.id||'');if(lmC?.k!==k)lmC={k,B:lbuild(G)};return lmC.B;}
@@ -1792,7 +1792,7 @@ async function ksThink(x,w){const n=x.mv.length,c=n&1,q=x.pl[c],p=x.P[n],lg=LG(P
  const r=await w.run('picks',[...T0,lvPar(q.l),(x.seed+n*7919)|0,1],5);return[r.r[0][0],r.b,.6];}
 // 進めて、終わっていれば {w:勝った側, e:決まり方} を返す
 async function ksStep(x,w,ok){const n=x.mv.length,c=n&1,p=x.P[n];if(declare(p,c))return x.end={w:c,e:'入玉宣言'};const r=await ksThink(x,w);if(ok&&!ok())return null;const[m,b,en]=r;x.ent=en;x.low[c]=b<-2600?x.low[c]+1:0;if(x.low[c]>=3&&n>30)return x.end={w:c^1,e:'投了'};
- x.ev[n]=Math.round((c?1-wp(b):wp(b))*100);x.mv=[...x.mv,m];x.P.push(p.play(m));if(!LG(P0,x.mv).length)return x.end={w:c,e:'詰み'};L.set(P0,x.mv);const z=L.e.repcount();if((z&15)>=4){const s=x.P[n+1].s;return x.end=z&16?{w:s,e:'連続王手の千日手'}:z&32?{w:s^1,e:'連続王手の千日手'}:{w:-1,e:'千日手'};}if(x.mv.length>=320)return x.end={w:-1,e:'手数制限'};return 1;}
+ x.ev[n]=Math.round((c?1-wp(b):wp(b))*100);x.mv=[...x.mv,m];x.P.push(p.play(m));if(!LG(P0,x.mv).length)return x.end={w:c,e:'詰み'};L.set(P0,x.mv);const z=L.e.repcount();if((z&15)>=4){const s=x.P[n+1].s;return x.end=z&48?{w:z&32?s:s^1,e:'連続王手の千日手'}:{w:-1,e:'千日手'};}if(x.mv.length>=320)return x.end={w:-1,e:'手数制限'};return 1;}
 const ksTags=x=>{const o=[[],[]];for(const t of senpo(x.mv))if(!o[t.c].includes(t.n))o[t.c].push(t.n);return o;};
 function ksRec(x,src){const s=ksTags(x),g={id:x.id,t:now(),o:src,p:x.pl.map(q=>({c:q.c,b:q.b,l:q.l,h:q.h})),w:x.end.w,e:x.end.e,n:x.mv.length,m:x.mv.map(usi).join(' '),q:x.ev.join(','),s};AG.L.push(g);return g;}
 /* まとめて対局 */
