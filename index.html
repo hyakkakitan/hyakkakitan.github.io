@@ -34,7 +34,7 @@ h1,h2,h3,p{margin:0}button,input,select,textarea{font:inherit;color:inherit}butt
 :focus-visible{outline:3px solid var(--good);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
-</style><script>window.AVER="11b95dc59a"</script></head><body>
+</style><script>window.AVER="ad09a7ff08"</script></head><body>
 <style>
 #app{min-height:100%;display:grid;grid-template-rows:auto 1fr;padding-bottom:calc(60px + var(--sab,env(safe-area-inset-bottom,0px)))}
 header{background:var(--plum);color:var(--on);display:flex;align-items:center;gap:10px;padding:calc(6px + var(--sat,env(safe-area-inset-top,0px))) max(14px,var(--sar,env(safe-area-inset-right,0px))) 2px max(14px,var(--sal,env(safe-area-inset-left,0px)));min-height:42px}
@@ -146,7 +146,7 @@ section{display:grid;gap:10px}section+section{border-top:1px solid var(--line);p
 details summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}details[open]{display:grid;gap:10px}
 #app.nohead{grid-template-rows:1fr}#app.nohead header{display:none}#app.nohead #stage{padding-top:var(--sat,env(safe-area-inset-top,0px))}
 @media(min-width:900px) and (orientation:portrait),(min-width:900px) and (min-height:501px),(min-width:900px) and (pointer:fine),(min-height:900px) and (orientation:landscape) and (max-height:500px) and (pointer:coarse){:root{--bw:min(calc(52*var(--vw1,1vw)),max(230px,calc((calc(100*var(--vh1,1dvh)) - 206px)*.93)),760px)}main.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}main.two #stage{align-content:center;min-height:calc(calc(100*var(--vh1,1dvh)) - 104px)}#app.rv main.two #pan{max-height:calc(calc(100*var(--vh1,1dvh)) - 250px)}#rb .rz{display:none!important}#app.rv main.two #stage{min-height:calc(calc(100*var(--vh1,1dvh)) - 250px)}main.two #pan{max-height:calc(calc(100*var(--vh1,1dvh)) - 104px);overflow-y:auto;padding:22px 28px}}
-</style>
+.tiles>.tile:last-child:nth-child(odd){grid-column:1/-1}</style>
 <link rel="stylesheet" href="ui.css">
 <div id="sp"><img src="hero.webp" alt=""><img class="ico" src="icon.webp?v=2" alt="" width="96" height="96"><h1><ruby>百花<rt>ひゃっか</rt></ruby><ruby>棋譚<rt>きたん</rt></ruby></h1><p>対局の準備をしています</p><div class="bar"><i></i></div></div>
 <div id="app"><div id="bgw" aria-hidden="true" style="background-image:url(bg-home.webp)"></div><header><button type="button" id="pl" aria-label="棋力の画面を開く"></button><button type="button" id="stn" hidden></button><button type="button" id="bgmb" aria-label="BGM" aria-pressed="false">♪</button><button type="button" id="gear" aria-label="設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button><claude-share></claude-share></header><div id="tb" role="tablist" hidden></div>
