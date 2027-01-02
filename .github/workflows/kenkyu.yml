@@ -1,0 +1,50 @@
+name: 定跡の自動研究
+on:
+  schedule:
+    - cron: '23 17 * * *'   # 日本時間 2:23
+  workflow_dispatch:
+  push:
+    branches: [kenkyu]      # 仕組みを直したときの短い試運転
+permissions:
+  contents: write
+  pages: write
+concurrency: kenkyu
+jobs:
+  dig:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      WEB: ${{ github.workspace }}/web
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, path: web }
+      - uses: actions/checkout@v4
+        with: { ref: kenkyu, path: kk }
+      - name: 掘る
+        working-directory: kk
+        run: |
+          set -o pipefail
+          xz -d dig.jsonl.xz; chmod +x engine/yn
+          if [ "${{ github.event_name }}" = push ]; then A=60; B=420; else A=3000; B=2400; fi
+          node dig.js $A $(nproc) "$PWD/engine/yn" | tail -5
+          node dig.js $B $(nproc) "$PWD/engine/yn" pv | tail -5
+      - name: まとめる
+        working-directory: kk
+        run: node mkk.js /tmp/ken.json
+      - name: 控えを残す
+        working-directory: kk
+        run: |
+          xz -T0 -6 dig.jsonl
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A; git commit -q --amend -m '研究の控え'; git push -q --force-with-lease origin HEAD:kenkyu
+      - name: 点検（不合格なら公開しない）
+        working-directory: kk
+        run: node chk.js /tmp/ken.json
+      - name: 公開
+        working-directory: web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for i in 1 2 3; do git fetch -q origin main; git reset -q --hard origin/main; cp /tmp/ken.json ken.json; git add ken.json; git diff --cached --quiet && exit 0; git commit -qF /tmp/msg.txt; git push -q origin HEAD:main && break; [ $i = 3 ] && exit 1; sleep 10; done
+          gh api -X POST repos/${{ github.repository }}/pages/builds

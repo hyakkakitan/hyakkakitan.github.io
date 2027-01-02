@@ -1,0 +1,8 @@
+// どの戦法に力を入れるか。プロの採用率(直近90日)とアマ有段者の採用率(1800点以上)の平均で決める。数字は毎月更新の trend.json から読む
+const fs=require('fs');
+const ID=[['ibi',/^右四間|居角左美濃/],['kaku',/角換わり|一手損|木村定跡|腰掛け銀|早繰り銀/],['ai',/相掛かり|UFO銀|鎖鎌銀|塚田|中原飛車/],['kakko',/角交換|レグスペ|ダイレクト|4→3/],['yoko',/横歩|青野|勇気/],['mukai',/向かい飛車|メリケン/],['naka',/中飛車|超速|超急戦|丸山ワクチン|Sugar/],['sanken',/三間|石田|トマホーク|中田功|真部/],['yagura',/矢倉|森下|脇システム|雀刺し|四手角|カニカニ/],['shiken',/四間飛車|藤井システム|急戦|早仕掛け|鷺宮|穴熊|耀龍|玉頭銀|対振り/],['ibi',/雁木|右四間|右玉|居角|村田|引き飛車|7三銀|袖飛車|棒銀/]];
+// 今はあまり指されない形。線は残すが、力は入れない
+const OLD=/一手損|矢倉中飛車|矢倉棒銀|森下|米長流|中原|四手角|塚田|鎖鎌銀|UFO銀|カニカニ|ひねり|風車|木村定跡|立石流|楠本|真部|位取り|棒金|5七金|加藤流|鳥刺し|飯島|ツノ銀中飛車|地下鉄|遠山|英ちゃん|升田式|相横歩|袖飛車|嬉野|筋違い|九間|一間|原始|鬼殺し|へなちょこ|メイド|Sugar|早すぎる|7二飛亜|菜々河|天彦|竹部|メリケン|岩戸|花笠/;
+module.exports=W=>{const t=JSON.parse(fs.readFileSync(W+'trend.json')),S={};const hi=t.net.bands.filter(b=>b.lo>=1800);for(const r of t.rows)S[r.id]=(r.p90+hi.reduce((a,b)=>a+b.r[r.id],0)/hi.length)/2;const mx=Math.max(...Object.values(S));/* 主要な戦型の下限 */for(const k in S)S[k]=Math.max(S[k],mx*.3);
+ const f=(n,cat='')=>{const dv=/対振り/.test(cat+n),id=(dv&&/右四間|棒銀|持久戦|左美濃/.test(n)?'shiken':/後手四間|先手四間/.test(n)?'shiken':ID.find(([,r])=>r.test(n))?.[0]),s=id?S[id]:/相振り/.test(n)?6:4;return Math.max(.03,Math.min(1,s/mx*(/奇襲/.test(cat)?.15:OLD.test(n)?.2:1)));};f.S=S;return f;};
+if(require.main===module){const W=process.env.WEB+'/',f=module.exports(W);console.log(f.S);const o=[];for(const e of JSON.parse(fs.readFileSync(W+'zukan.json')))if(e.k=='s'&&e.mv)o.push([f(e.n,e.cat),e.n]);for(const c of JSON.parse(fs.readFileSync(W+'joseki.json')))o.push([f(c.t,c.g),'【定跡】'+c.t]);o.sort((a,b)=>b[0]-a[0]);console.log(o.map(x=>x[1]+' '+x[0].toFixed(2)).join('、'));}

@@ -1,0 +1,17 @@
+// dig.jsonl → ken.json。先まで調べた枝の評価を手前へ戻し、悪手には、とがめる手順を付ける。まだ掘り直していない前の局面は、そのまま残す
+const fs=require('fs'),W=(process.env.WEB||__dirname+'/web')+'/',CAP=+process.env.CAP||110000;Object.assign(globalThis,require(W+'core.js'));eval(fs.readFileSync(W+'jis.js','utf8').match(/const jhash=.*/)[0].replace('const ','globalThis.'));const hk=p=>{const[a,b]=jhash(p.sfen().replace(/ \d+$/,'')).split('.');return a+b.slice(0,3);};
+const D=new Map(),RAW=new Map();for(const l of fs.readFileSync(__dirname+'/dig.jsonl','utf8').split('\n'))if(l)try{const x=JSON.parse(l);D.set(x.h,x);RAW.set(x.h,l);}catch(e){}
+const KE=JSON.parse(fs.readFileSync(__dirname+'/old.json')),P0=Pos.sfen(START);
+for(const x of D.values()){let p=P0;x.mv=x.mv?x.mv.split(' '):[];for(const u of x.mv)p=p.play(unusi(u));x.k=x.m.map(a=>{try{return hk(p.play(unusi(a[0])));}catch(e){return'';}});}
+// 長い手順の局面から順に。同じ局面に別の手順で着く輪は、手数の若い側だけを信じる
+const V=new Map(),LN=new Map();for(const x of[...D.values()].sort((a,b)=>b.mv.length-a.mv.length)){x.m.forEach((a,i)=>{const y=D.get(x.k[i]);if(y&&y.mv.length>x.mv.length&&V.has(y.h))a[1]=1-V.get(y.h);});const o=x.m.map((a,i)=>[a,x.k[i]]).sort((a,b)=>b[0][1]-a[0][1]),T=o[0][0][1];/* ほぼ互角(1.5%以内)の手どうしなら、先まで調べてある手を本線にする */let c=0;const dp=z=>{const y=D.get(z[1]);return y?1+(y.mv.length>x.mv.length?LN.get(z[1])||0:0):0;};o.forEach((z,i)=>{if(T-z[0][1]<=.015&&dp(z)>dp(o[c]))c=i;});o.unshift(o.splice(c,1)[0]);LN.set(x.h,dp(o[0]));x.m=o.map(z=>z[0]);x.k=o.map(z=>z[1]);V.set(x.h,x.m[0][1]);}
+const O={};let bad=0,flip=0,cmp=0,df=0;for(const x of D.values()){const B=x.m[0][1],L=[];x.m.forEach((a,i)=>{if(L.length>=6)return;const d=B-a[1],r=[a[0],Math.round(a[1]*100),Math.round(a[2]*100)];if(d>=.08){bad++;let l=[a[0]],z=D.get(x.k[i]);if(z){while(z&&l.length<9){l.push(z.m[0][0]);z=D.get(z.k[0]);}if(l.length<5)l=null;}else l=null;r.push((l||a[3].split(' ')).slice(0,9).join(' '));}L.push(r.join(','));});O[x.h]=L.join(';');
+ const k=KE[x.h];if(k){cmp++;const[u,v]=k.split(',');df+=Math.abs(+v-B*100);const n=x.m.find(a=>a[0]==u);if(!n||B-n[1]>=.05)flip++;}}
+for(const h in KE)if(!O[h])O[h]=KE[h];
+// 多すぎるときは、入口から本線に近い局面だけを残す
+let ks=Object.keys(O);if(ks.length>CAP){const w=new Map(),hit=(h,v)=>{if(v>(w.get(h)||0))w.set(h,v);},J=f=>JSON.parse(fs.readFileSync(W+f)),FC=require('./focus.js')(W),seed=(u,f=1)=>{let p=P0;hit(hk(p),1);u.forEach((a,i)=>{p=p.play(unusi(a));hit(hk(p),i==u.length-1?f:f*.3);});},sp=a=>Array.isArray(a)?a:a.split(' ').filter(Boolean);
+ for(const x of fs.readFileSync(W+'app.js','utf8').match(/const XST=(\[.*?\]\]);/)[1].matchAll(/\['([^']*)','([^']*)'\]/g))seed(sp(x[2]),Math.max(.5,FC(x[1])));for(const e of J('zukan.json'))if(e.k=='s'&&e.mv)seed(sp(e.mv),FC(e.n,e.cat));for(const c of J('joseki.json')){const a=sp(c.mv),f=Math.max(.3,FC(c.t,c.g));seed(a,f);for(const b of c.br||[])if(b.mv)try{seed([...a.slice(0,b.at),...sp(b.mv)],f*.8);}catch(e){}}
+ for(const x of[...D.values()].sort((a,b)=>a.mv.length-b.mv.length)){const v=w.get(x.h);if(!v)continue;const B=x.m[0][1];x.m.forEach((a,i)=>hit(x.k[i],v*(i?Math.max(.45*Math.exp(-Math.max(0,B-a[1])*25),.8*a[2],.05):.97)));}
+ ks=ks.sort((a,b)=>(w.get(b)||0)-(w.get(a)||0)).slice(0,CAP);}
+fs.writeFileSync(process.argv[2],'{\n'+ks.sort().map(h=>JSON.stringify(h)+':'+JSON.stringify(O[h])).join(',\n')+'\n}\n');console.log('局面',ks.length,'控え',D.size,'悪手',bad);
+fs.writeFileSync(__dirname+'/dig.jsonl',[...D.values()].sort((a,b)=>a.h<b.h?-1:1).map(x=>RAW.get(x.h)).join('\n')+'\n');
