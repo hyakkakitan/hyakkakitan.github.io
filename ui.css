@@ -518,6 +518,12 @@ html{overflow-x:clip;overscroll-behavior-x:none;touch-action:pan-y}body{overscro
 
 .knv.dp .btn:first-child{font-size:13px;padding:0;white-space:nowrap}
 
+#st .yqi,#st.ch1 .yqi{animation:none;opacity:1;gap:6px;background:#0b0d24d9;padding:0 26px}#st .yqi small,#st.ch1 .yqi small{letter-spacing:.03em;animation:none;opacity:1;white-space:nowrap}#st.ch1 .yqi small{font-size:19px}#st .yqi em{font-style:normal;font-size:13.5px;color:#ffe0a0;margin:2px 0 14px}#st .yqi p{margin:0 0 10px;max-width:340px;font-size:15px;line-height:1.75;text-align:left;color:#eef1ff;background:#ffffff14;border:1px solid #ffffff2e;border-radius:14px;padding:10px 14px}#st .yqi p i{display:block;font-style:normal;font-size:12px;font-weight:700;color:#ffe0a0}#st .yqi u{text-decoration:none;font-size:14px;margin-top:10px;opacity:.9;animation:yqu 1.6s ease-in-out infinite}@keyframes yqu{50%{opacity:.35}}#st.on .yqi{opacity:0;transition:opacity .35s;visibility:hidden;transition-property:opacity,visibility}
+.yqn small{margin-left:8px;font-size:11.5px;font-weight:600;opacity:.88;letter-spacing:0}
+.yqgo{margin:0;font-size:14px;line-height:1.6;color:var(--sub)}.yqgo i{font-style:normal;font-size:12px;font-weight:700;color:var(--act);margin-right:8px}.yqch .yqgo{padding:10px 14px;background:var(--bg)}
+.yqe{box-sizing:border-box}.yqe b{min-width:0;flex:1}.yqe small{flex:none}
+.yqe b span{display:block;font-weight:400;font-size:13px;line-height:1.6;color:var(--sub);margin-top:3px}
+
 html.rot{overflow:hidden;height:100%}html.rot body{position:fixed!important;top:0;left:0;margin:0;width:calc(100*var(--vw1));height:calc(100*var(--vh1))!important;overflow:hidden!important;transform-origin:0 0}
 html.r90 body{transform:translateY(calc(100*var(--vw1))) rotate(-90deg)}html.r27 body{transform:translateX(calc(100*var(--vh1))) rotate(90deg)}
 html.r90{--sat:env(safe-area-inset-left,0px);--sab:env(safe-area-inset-right,0px);--sal:0px;--sar:0px}html.r27{--sat:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-left,0px);--sal:0px;--sar:0px}
